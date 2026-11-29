@@ -117,3 +117,14 @@ export const categoryIcons: Record<string, string> = {
   unsafe_infrastructure: "⚠️",
   other: "📋",
 };
+
+export const categoryDepartments: Record<string, string> = {
+  pothole: "Roads & Highways",
+  road_damage: "Roads & Highways",
+  garbage: "Sanitation & Waste",
+  water_leak: "Water Supply",
+  drainage: "Drainage & Sewage",
+  streetlight: "Street Lighting",
+  unsafe_infrastructure: "Public Safety",
+  other: "General Civic",
+};

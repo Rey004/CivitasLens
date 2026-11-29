@@ -5,8 +5,13 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const role = request.cookies.get("civitas_role")?.value;
 
-  // Protected citizen routes (/report, /track)
-  if (pathname.startsWith("/report") || pathname.startsWith("/track")) {
+  // Protected citizen routes (/report, /track, /my-reports, /profile)
+  if (
+    pathname.startsWith("/report") ||
+    pathname.startsWith("/track") ||
+    pathname.startsWith("/my-reports") ||
+    pathname.startsWith("/profile")
+  ) {
     if (!role) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
@@ -47,5 +52,13 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/report/:path*", "/track/:path*", "/dashboard/:path*"],
+  matcher: [
+    "/",
+    "/login",
+    "/report/:path*",
+    "/track/:path*",
+    "/my-reports/:path*",
+    "/profile/:path*",
+    "/dashboard/:path*",
+  ],
 };

@@ -13,6 +13,14 @@ import {
   Volume2,
   ArrowUp,
   Printer,
+  Mic,
+  Camera,
+  Check,
+  ArrowLeft,
+  ArrowRight,
+  Quote,
+  Sparkles,
+  Copy,
 } from "lucide-react";
 import Header from "@/components/layout/Header";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
@@ -20,7 +28,11 @@ import { VoiceLoader } from "@/components/ui/VoiceLoader";
 import { CivicWatermark } from "@/components/ui/CivicWatermark";
 import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import { useSpeechRecognition } from "@/lib/voice/useSpeechRecognition";
-import { getCurrentUser } from "@/lib/auth/auth";
+import {
+  getCurrentUser,
+  getCitizenPreferences,
+  addMyReportRef,
+} from "@/lib/auth/auth";
 import {
   categoryLabels,
   type ExtractionResult,
@@ -28,7 +40,7 @@ import {
 } from "@/lib/ai/schemas";
 
 type LanguageName = "English" | "Hindi" | "Marathi";
-type Step = "recording" | "followup" | "preview" | "success";
+type Stage = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface ChatMessage {
   id: string;
@@ -49,54 +61,33 @@ type ReportData = Partial<ExtractionResult> & {
 
 const LANGUAGE_CONFIG: Record<
   LanguageName,
-  { speechLang: "en-IN" | "hi-IN" | "mr-IN"; code: "en" | "hi" | "mr"; label: string; greeting: string }
+  { speechLang: "en-IN" | "hi-IN" | "mr-IN"; code: "en" | "hi" | "mr"; label: string }
 > = {
-  English: {
-    speechLang: "en-IN",
-    code: "en",
-    label: "English",
-    greeting:
-      "Namaste! Tell me what civic issue you're facing in your neighbourhood — you can speak naturally or type below.",
-  },
-  Hindi: {
-    speechLang: "hi-IN",
-    code: "hi",
-    label: "हिन्दी (Hindi)",
-    greeting:
-      "नमस्ते! अपने इलाके की समस्या के बारे में बताएं — आप बोलकर या लिखकर अपनी बात साझा कर सकते हैं।",
-  },
-  Marathi: {
-    speechLang: "mr-IN",
-    code: "mr",
-    label: "मराठी (Marathi)",
-    greeting:
-      "नमस्कार! तुमच्या परिसरातील नागरी समस्येबद्दल सांगा — तुम्ही बोलून किंवा टाइप करून माहिती देऊ शकता.",
-  },
+  English: { speechLang: "en-IN", code: "en", label: "English" },
+  Hindi: { speechLang: "hi-IN", code: "hi", label: "हिन्दी" },
+  Marathi: { speechLang: "mr-IN", code: "mr", label: "मराठी" },
 };
+
+const JOURNEY_STEPS: Array<{ step: Stage; label: string }> = [
+  { step: 1, label: "Speak" },
+  { step: 2, label: "Analyze" },
+  { step: 3, label: "Details" },
+  { step: 4, label: "Location" },
+  { step: 5, label: "Review" },
+  { step: 6, label: "Done" },
+];
 
 function getPriorityMeta(severity: number = 3) {
   if (severity >= 5) {
-    return {
-      label: "Critical Priority",
-      badgeClass: "badge-severity-critical",
-    };
+    return { label: "Critical Priority", badgeClass: "badge-severity-critical" };
   }
   if (severity === 4) {
-    return {
-      label: "High Priority",
-      badgeClass: "badge-severity-high",
-    };
+    return { label: "High Priority", badgeClass: "badge-severity-high" };
   }
   if (severity === 3) {
-    return {
-      label: "Medium Priority",
-      badgeClass: "badge-severity-medium",
-    };
+    return { label: "Medium Priority", badgeClass: "badge-severity-medium" };
   }
-  return {
-    label: "Low Priority",
-    badgeClass: "badge-severity-low",
-  };
+  return { label: "Low Priority", badgeClass: "badge-severity-low" };
 }
 
 function formatNowTime(): string {
@@ -105,32 +96,19 @@ function formatNowTime(): string {
 
 export default function ReportIssuePage() {
   const router = useRouter();
+  const [stage, setStage] = useState<Stage>(1);
   const [language, setLanguage] = useState<LanguageName>("English");
 
-  useEffect(() => {
-    const u = getCurrentUser();
-    if (!u) {
-      router.replace("/login");
-    } else if (u.role === "admin") {
-      router.replace("/dashboard");
-    }
-  }, [router]);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "greeting-1",
-      role: "assistant",
-      text: LANGUAGE_CONFIG.English.greeting,
-      timestamp: formatNowTime(),
-    },
-  ]);
-  const [textInput, setTextInput] = useState("");
+  const [initialInput, setInitialInput] = useState("");
+  const [followUpInput, setFollowUpInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [originalTexts, setOriginalTexts] = useState<string[]>([]);
+  const [questionsAsked, setQuestionsAsked] = useState(0);
+
   const [reportData, setReportData] = useState<ReportData | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [location, setLocation] = useState<LocationState | null>(null);
-  const [step, setStep] = useState<Step>("recording");
 
-  const [questionsAsked, setQuestionsAsked] = useState(0);
-  const [originalTexts, setOriginalTexts] = useState<string[]>([]);
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
@@ -142,7 +120,6 @@ export default function ReportIssuePage() {
   const [showPrintReport, setShowPrintReport] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  // Edit form draft state
   const [editDraft, setEditDraft] = useState({
     category: "other",
     subcategory: "",
@@ -154,6 +131,21 @@ export default function ReportIssuePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
+  // Auth & preference initialization
+  useEffect(() => {
+    const u = getCurrentUser();
+    if (!u) {
+      router.replace("/login");
+      return;
+    }
+    if (u.role === "admin") {
+      router.replace("/dashboard");
+      return;
+    }
+    const prefs = getCitizenPreferences();
+    setLanguage(prefs.preferredLanguage);
+  }, [router]);
+
   const {
     transcript,
     interimTranscript,
@@ -164,18 +156,33 @@ export default function ReportIssuePage() {
     stopListening,
     pauseListening,
     resetTranscript,
-    setTranscript,
   } = useSpeechRecognition({
     language: LANGUAGE_CONFIG[language].speechLang,
     continuous: true,
   });
 
-  // Auto-scroll chat to latest message
+  // Sync voice transcript into the active stage's input
+  useEffect(() => {
+    if (!transcript) return;
+    if (stage === 1) {
+      setInitialInput((prev) => {
+        const clean = transcript.trim();
+        return prev ? `${prev.trim()} ${clean}`.trim() : clean;
+      });
+      resetTranscript();
+    } else if (stage === 3) {
+      setFollowUpInput((prev) => {
+        const clean = transcript.trim();
+        return prev ? `${prev.trim()} ${clean}`.trim() : clean;
+      });
+      resetTranscript();
+    }
+  }, [transcript, stage, resetTranscript]);
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isProcessingAI]);
 
-  // Cleanup speechSynthesis on unmount
   useEffect(() => {
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -184,7 +191,6 @@ export default function ReportIssuePage() {
     };
   }, []);
 
-  // Keep edit draft synced when reportData changes (unless actively editing)
   useEffect(() => {
     if (reportData && !isEditingPreview) {
       setEditDraft({
@@ -196,21 +202,6 @@ export default function ReportIssuePage() {
       });
     }
   }, [reportData, location, isEditingPreview]);
-
-  const handleLanguageChange = (newLang: LanguageName) => {
-    setLanguage(newLang);
-    // If conversation hasn't started yet (only initial greeting), update greeting to match chosen language
-    if (messages.length === 1 && messages[0].id === "greeting-1") {
-      setMessages([
-        {
-          id: "greeting-1",
-          role: "assistant",
-          text: LANGUAGE_CONFIG[newLang].greeting,
-          timestamp: formatNowTime(),
-        },
-      ]);
-    }
-  };
 
   const appendMessage = useCallback((role: "citizen" | "assistant", text: string) => {
     setMessages((prev) => [
@@ -230,7 +221,6 @@ export default function ReportIssuePage() {
   ): ReportData => {
     const base: ReportData = prev ? { ...prev } : {};
     if (!partial) return base;
-
     const merged: ReportData = { ...base };
     (Object.keys(partial) as Array<keyof ExtractionResult>).forEach((key) => {
       const value = partial[key];
@@ -242,121 +232,119 @@ export default function ReportIssuePage() {
     return merged;
   };
 
-  const handleSendMessage = async (overrideText?: string) => {
-    const combinedTranscript = `${transcript} ${interimTranscript}`.trim();
-    const rawText = (overrideText ?? (textInput.trim() || combinedTranscript)).trim();
-
+  // Stage 1 -> Stage 2 -> Stage 3 or 4
+  const handleStartAnalysis = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const rawText = `${initialInput} ${interimTranscript}`.trim();
     if (!rawText || isProcessingAI) return;
 
     setStatusError(null);
-
-    if (isListening) {
-      stopListening();
-    }
-
-    // Clear active inputs
-    setTextInput("");
+    if (isListening) stopListening();
     resetTranscript();
 
-    appendMessage("citizen", rawText);
-    const updatedOriginalTexts = [...originalTexts, rawText];
-    setOriginalTexts(updatedOriginalTexts);
-
-    const historyForApi = [
-      ...messages.map((m) => ({ role: m.role, text: m.text })),
-      { role: "citizen" as const, text: rawText },
-    ];
-
+    setOriginalTexts([rawText]);
+    setMessages([{ id: `c-${Date.now()}`, role: "citizen", text: rawText, timestamp: formatNowTime() }]);
+    setStage(2);
     setIsProcessingAI(true);
 
     try {
-      if (!reportData) {
-        // Step 1: Extract structured report from initial complaint
-        const extractRes = await fetch("/api/extract", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            transcript: rawText,
-            lat: location?.lat,
-            lng: location?.lng,
-          }),
-        });
+      const extractRes = await fetch("/api/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: rawText,
+          lat: location?.lat,
+          lng: location?.lng,
+        }),
+      });
 
-        const extractJson = await extractRes.json();
-        if (!extractRes.ok || !extractJson.success) {
-          throw new Error("Could not analyze your report. Please try again.");
-        }
+      const extractJson = await extractRes.json();
+      if (!extractRes.ok || !extractJson.success) {
+        throw new Error("Could not analyze your report. Please try again.");
+      }
 
-        const extracted: ReportData = extractJson.data;
-        if (!extracted.locationText && location?.address) {
-          extracted.locationText = location.address;
-        }
-        setReportData(extracted);
+      const extracted: ReportData = extractJson.data;
+      setReportData(extracted);
 
-        // Step 2: Check if follow-up questions are needed (with 10s timeout so preview is never stuck)
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 10000);
-          const followupRes = await fetch("/api/followup", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              currentReport: extracted,
-              conversationHistory: historyForApi,
-              questionsAsked: 0,
-            }),
-            signal: controller.signal,
-          });
-          clearTimeout(timeoutId);
-
-          const followupJson = await followupRes.json();
-          if (followupRes.ok && followupJson.success) {
-            const followUp: FollowUpResult = followupJson.data;
-            const merged = mergeFollowUpReport(extracted, followUp.updatedReport);
-            setReportData(merged);
-
-            if (!followUp.isComplete && followUp.question) {
-              setQuestionsAsked(1);
-              setStep("followup");
-              appendMessage("assistant", followUp.question);
-            } else {
-              setStep("preview");
-              appendMessage(
-                "assistant",
-                "Thank you! I have structured your report in the preview panel on the right. Please review, edit if needed, and click Confirm to submit."
-              );
-            }
-          } else {
-            setStep("preview");
-            appendMessage(
-              "assistant",
-              "I've drafted your report on the right. Please check the location and details, then click Confirm to submit."
-            );
-          }
-        } catch {
-          setStep("preview");
-          appendMessage(
-            "assistant",
-            "I've drafted your report on the right. Please review the details and click Confirm when ready."
-          );
-        }
-      } else {
-        // Subsequent turn: follow-up loop
+      // Check if follow-up details are genuinely missing (with 9s timeout)
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
         const followupRes = await fetch("/api/followup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            currentReport: reportData,
-            conversationHistory: historyForApi,
-            questionsAsked,
+            currentReport: extracted,
+            conversationHistory: [{ role: "citizen", text: rawText }],
+            questionsAsked: 0,
           }),
+          signal: controller.signal,
         });
+        clearTimeout(timeoutId);
 
         const followupJson = await followupRes.json();
-        if (!followupRes.ok || !followupJson.success) {
-          throw new Error("Could not process follow-up answer.");
-        }
+        if (followupRes.ok && followupJson.success) {
+          const followUp: FollowUpResult = followupJson.data;
+          const merged = mergeFollowUpReport(extracted, followUp.updatedReport);
+          setReportData(merged);
 
+          if (!followUp.isComplete && followUp.question) {
+            setQuestionsAsked(1);
+            appendMessage("assistant", followUp.question);
+            setStage(3);
+            return;
+          }
+        }
+      } catch {
+        // Proceed smoothly to Location & Evidence if follow-up times out
+      }
+
+      setStage(4);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Something went wrong.");
+      setStage(1);
+    } finally {
+      setIsProcessingAI(false);
+    }
+  };
+
+  // Stage 3: Follow-up answer
+  const handleSendFollowUp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const answer = `${followUpInput} ${interimTranscript}`.trim();
+    if (!answer || isProcessingAI || !reportData) return;
+
+    setStatusError(null);
+    if (isListening) stopListening();
+    resetTranscript();
+    setFollowUpInput("");
+
+    appendMessage("citizen", answer);
+    setOriginalTexts((prev) => [...prev, answer]);
+
+    const historyForApi = [
+      ...messages.map((m) => ({ role: m.role, text: m.text })),
+      { role: "citizen" as const, text: answer },
+    ];
+
+    setIsProcessingAI(true);
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 9000);
+      const followupRes = await fetch("/api/followup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentReport: reportData,
+          conversationHistory: historyForApi,
+          questionsAsked,
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      const followupJson = await followupRes.json();
+      if (followupRes.ok && followupJson.success) {
         const followUp: FollowUpResult = followupJson.data;
         const merged = mergeFollowUpReport(reportData, followUp.updatedReport);
         setReportData(merged);
@@ -365,87 +353,16 @@ export default function ReportIssuePage() {
         setQuestionsAsked(nextCount);
 
         if (!followUp.isComplete && followUp.question && nextCount <= 3) {
-          setStep("followup");
           appendMessage("assistant", followUp.question);
-        } else {
-          setStep("preview");
-          appendMessage(
-            "assistant",
-            "Got it, thank you! Your Report Preview is updated on the right. Review or edit anything you like, then press Confirm →."
-          );
+          return;
         }
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Something went wrong.";
-      setStatusError(msg);
-      appendMessage(
-        "assistant",
-        "I had trouble connecting to the AI assistant just now. Please try sending again or edit the preview manually."
-      );
+      setStage(4);
+    } catch {
+      setStage(4);
     } finally {
       setIsProcessingAI(false);
     }
-  };
-
-  const handleStopRecording = () => {
-    stopListening();
-    const captured = `${transcript} ${interimTranscript}`.trim();
-    if (captured) {
-      setTextInput((prev) => (prev ? `${prev} ${captured}`.trim() : captured));
-      resetTranscript();
-    }
-  };
-
-  const handleCancelRecording = () => {
-    stopListening();
-    resetTranscript();
-  };
-
-  const handleMicToggle = () => {
-    if (isListening) {
-      handleStopRecording();
-    } else {
-      startListening();
-    }
-  };
-
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    setStatusError(null);
-    setIsUploadingPhoto(true);
-
-    try {
-      const uploadedUrls: string[] = [];
-      for (const file of Array.from(files)) {
-        const formData = new FormData();
-        formData.append("file", file);
-
-        const res = await fetch("/api/upload", {
-          method: "POST",
-          body: formData,
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          throw new Error(json.error || "Photo upload failed");
-        }
-        uploadedUrls.push(json.data.url);
-      }
-
-      setPhotos((prev) => [...prev, ...uploadedUrls]);
-    } catch (err) {
-      setStatusError(err instanceof Error ? err.message : "Failed to upload photo.");
-    } finally {
-      setIsUploadingPhoto(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-    }
-  };
-
-  const handleRemovePhoto = (index: number) => {
-    setPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleUseLocation = () => {
@@ -475,25 +392,45 @@ export default function ReportIssuePage() {
 
         setLocation({ lat, lng, address });
         setReportData((prev) =>
-          prev
-            ? {
-                ...prev,
-                locationText: prev.locationText || address,
-              }
-            : prev
+          prev ? { ...prev, locationText: prev.locationText || address } : prev
         );
         setIsLocating(false);
       },
       (err) => {
         setIsLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setStatusError("Location permission denied. Please mention the area or landmark in chat.");
+          setStatusError("Location permission denied. You can enter a landmark manually below.");
         } else {
-          setStatusError("Unable to detect current location. You can type the landmark instead.");
+          setStatusError("Unable to detect current location. You can type the landmark below.");
         }
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setStatusError(null);
+    setIsUploadingPhoto(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of Array.from(files)) {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.error || "Upload failed");
+        uploadedUrls.push(json.data.url);
+      }
+      setPhotos((prev) => [...prev, ...uploadedUrls]);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Failed to upload photo.");
+    } finally {
+      setIsUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
   const handleSaveEdit = () => {
@@ -513,30 +450,26 @@ export default function ReportIssuePage() {
       setStatusError("Text-to-speech is not supported in this browser.");
       return;
     }
-
     if (isSpeakingTTS) {
       window.speechSynthesis.cancel();
       setIsSpeakingTTS(false);
       return;
     }
-
     const textToRead = reportData?.structuredDescription;
     if (!textToRead) return;
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.lang = "en-IN";
+    utterance.lang = LANGUAGE_CONFIG[language].speechLang;
     utterance.rate = 0.95;
     utterance.onend = () => setIsSpeakingTTS(false);
     utterance.onerror = () => setIsSpeakingTTS(false);
-
     setIsSpeakingTTS(true);
     window.speechSynthesis.speak(utterance);
   };
 
   const handleConfirmReport = async () => {
     if (!reportData || isSubmitting) return;
-
     setStatusError(null);
     setIsSubmitting(true);
 
@@ -583,14 +516,14 @@ export default function ReportIssuePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error("Failed to submit report. Please try again.");
       }
 
+      addMyReportRef(json.data.trackingRef);
       setTrackingRef(json.data.trackingRef);
-      setStep("success");
+      setStage(6);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : "Failed to submit report.");
     } finally {
@@ -605,47 +538,35 @@ export default function ReportIssuePage() {
       setCopiedRef(true);
       setTimeout(() => setCopiedRef(false), 2500);
     } catch {
-      setStatusError("Could not copy automatically — please copy the reference ID manually.");
+      setStatusError("Please copy the reference ID manually.");
     }
   };
 
   const handleResetAll = () => {
     stopListening();
     resetTranscript();
-    setTextInput("");
+    setInitialInput("");
+    setFollowUpInput("");
+    setMessages([]);
+    setOriginalTexts([]);
+    setQuestionsAsked(0);
     setReportData(null);
     setPhotos([]);
     setLocation(null);
-    setQuestionsAsked(0);
-    setOriginalTexts([]);
     setTrackingRef(null);
     setCopiedRef(false);
     setIsEditingPreview(false);
     setStatusError(null);
-    setStep("recording");
-    setMessages([
-      {
-        id: "greeting-1",
-        role: "assistant",
-        text: LANGUAGE_CONFIG[language].greeting,
-        timestamp: formatNowTime(),
-      },
-    ]);
+    setStage(1);
   };
 
-  const activeTranscriptPreview = `${transcript}${interimTranscript ? ` ${interimTranscript}` : ""}`.trim();
-  const priorityMeta = getPriorityMeta(reportData?.severity ?? 3);
   const categoryKey = reportData?.category || "other";
+  const priorityMeta = getPriorityMeta(reportData?.severity ?? 3);
   const issueTitle = reportData
     ? reportData.subcategory
       ? `${categoryLabels[categoryKey] || "Civic Issue"} — ${reportData.subcategory}`
       : categoryLabels[categoryKey] || "Civic Issue"
-    : "";
-  const formattedToday = new Date().toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+    : "Civic Issue";
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -654,99 +575,698 @@ export default function ReportIssuePage() {
       <main className="relative flex-1 overflow-hidden">
         <CivicWatermark variant="report" />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-          {/* Back to Home */}
-          <div className="mb-4">
+        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+          {/* Top Breadcrumb + Step Progress Indicator */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-brand-600 transition-colors"
             >
-              <span>←</span>
+              <ArrowLeft className="w-4 h-4" />
               <span>Back to Home</span>
             </Link>
+
+            {/* 6-Step Progress Bar */}
+            <nav aria-label="Reporting progress" className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1">
+              {JOURNEY_STEPS.map((s) => {
+                const isDone = stage > s.step;
+                const isCurrent = stage === s.step;
+                return (
+                  <div key={s.step} className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                        isCurrent
+                          ? "bg-brand-500 text-white shadow-sm"
+                          : isDone
+                          ? "bg-brand-50 text-brand-700 border border-brand-200"
+                          : "bg-white/70 text-gray-400 border border-gray-200"
+                      }`}
+                    >
+                      {isDone ? (
+                        <Check className="w-3 h-3" />
+                      ) : (
+                        <span>{s.step}</span>
+                      )}
+                      <span className="hidden sm:inline">{s.label}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </nav>
           </div>
 
-          {/* Page Title */}
-          <div className="mb-8">
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-heading font-bold text-gray-900 tracking-tight">
-              Report an Issue
-            </h1>
-            <p className="mt-2 text-base sm:text-lg text-gray-600 font-body">
-              Speak up. Let us know what&apos;s wrong in your neighbourhood.
-            </p>
-          </div>
+          {/* Error Banner */}
+          {(speechError || statusError) && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs sm:text-sm text-red-700 flex items-center justify-between gap-2">
+              <span>{statusError || speechError}</span>
+              <button
+                type="button"
+                onClick={() => setStatusError(null)}
+                className="text-red-500 hover:text-red-700"
+                aria-label="Dismiss error"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-          {/* Success Screen */}
-          {step === "success" && trackingRef ? (
-            <div className="max-w-2xl mx-auto card p-8 sm:p-10 text-center shadow-card-hover border-brand-100">
-              <div className="w-16 h-16 mx-auto rounded-full bg-green-100 text-green-600 flex items-center justify-center mb-5">
-                <svg className="w-9 h-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
+          {/* ====================================================== */}
+          {/* STAGE 1: START REPORTING                               */}
+          {/* ====================================================== */}
+          {stage === 1 && (
+            <section className="card p-6 sm:p-10 space-y-8 animate-fade-slide">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                  <span className="text-xs font-mono uppercase tracking-widest text-brand-600 font-semibold">
+                    Step 1 of 6 · Start Reporting
+                  </span>
+                  <h1 className="mt-1 text-3xl sm:text-4xl font-heading font-bold text-gray-900">
+                    What&apos;s happening in your area?
+                  </h1>
+                  <p className="mt-1.5 text-sm text-gray-600">
+                    Speak naturally in your preferred language, or type below. Your original words and urgency are always preserved.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Language">
+                  {(["English", "Hindi", "Marathi"] as LanguageName[]).map((langName) => (
+                    <button
+                      key={langName}
+                      type="button"
+                      onClick={() => setLanguage(langName)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                        language === langName
+                          ? "bg-brand-500 text-white shadow-sm"
+                          : "bg-cream-100 text-gray-700 border border-gray-200 hover:bg-cream-200"
+                      }`}
+                    >
+                      {LANGUAGE_CONFIG[langName].label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <h2 className="text-2xl sm:text-3xl font-heading font-bold text-gray-900">
-                Report Submitted Successfully
-              </h2>
-              <p className="mt-2 text-gray-600">
-                Thank you for speaking up for your neighbourhood. Your complaint has been logged and routed for action.
-              </p>
+              {/* Prominent Microphone Orb */}
+              <div className="rounded-3xl bg-cream-100/80 border border-orange-100 p-6 sm:p-8 flex flex-col items-center text-center space-y-5">
+                <button
+                  type="button"
+                  onClick={() => (isListening ? stopListening() : startListening())}
+                  aria-label={isListening ? "Stop recording" : "Start voice recording"}
+                  className={isListening ? "mic-button-active w-20 h-20" : "mic-button w-20 h-20"}
+                >
+                  {isListening ? (
+                    <Square className="w-7 h-7 fill-current" />
+                  ) : (
+                    <Mic className="w-8 h-8" />
+                  )}
+                </button>
 
-              {/* Tracking Reference Box */}
-              <div className="mt-6 bg-cream-200 border border-brand-200 rounded-2xl p-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                  Your Tracking Reference
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-gray-900">
+                    {isListening
+                      ? `Listening in ${language}...`
+                      : isSpeechSupported
+                      ? "Tap the microphone to speak"
+                      : "Voice works best in Chrome or Edge — type or use keyboard mic below"}
+                  </p>
+                  {interimTranscript && (
+                    <p className="text-xs italic text-brand-700 max-w-md mx-auto">
+                      &ldquo;{interimTranscript}&rdquo;
+                    </p>
+                  )}
+                </div>
+
+                {isListening && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={pauseListening}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>Pause</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopListening}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-brand-300 bg-white text-xs font-medium text-brand-700 hover:bg-brand-50"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>Stop</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Plain Textarea (Wispr Flow compatible, no autosubmit) */}
+              <form onSubmit={handleStartAnalysis} className="space-y-4">
+                <div>
+                  <label htmlFor="initial-report-text" className="block text-xs font-semibold text-gray-600 mb-1.5">
+                    Your Statement (editable)
+                  </label>
+                  <textarea
+                    id="initial-report-text"
+                    rows={4}
+                    autoFocus
+                    value={initialInput}
+                    onChange={(e) => setInitialInput(e.target.value)}
+                    placeholder="e.g. There's a huge pothole near Sitabuldi Square, it's been there for weeks and people are struggling to cross!"
+                    className="input-field text-sm sm:text-base resize-none"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={!initialInput.trim() && !interimTranscript.trim()}
+                    className="btn-primary px-7 py-3 text-sm sm:text-base"
+                  >
+                    <span>Understand Issue</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* ====================================================== */}
+          {/* STAGE 2: UNDERSTANDING THE ISSUE                       */}
+          {/* ====================================================== */}
+          {stage === 2 && (
+            <section className="card p-8 sm:p-12 text-center space-y-6 animate-fade-slide">
+              <div className="max-w-xl mx-auto rounded-2xl bg-cream-100 border border-orange-100 p-4 text-left space-y-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-brand-700 font-semibold">
+                  <Quote className="w-3 h-3" />
+                  Your Voice Captured
+                </span>
+                <p className="text-sm italic text-gray-800 leading-relaxed">
+                  &ldquo;{originalTexts[0]}&rdquo;
                 </p>
-                <div className="mt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-                  <span className="text-2xl sm:text-3xl font-mono font-bold text-brand-700 tracking-wide">
+              </div>
+
+              <div className="py-6">
+                <VoiceLoader
+                  size="lg"
+                  label="Understanding category, location, urgency & preserving emotion..."
+                />
+              </div>
+            </section>
+          )}
+
+          {/* ====================================================== */}
+          {/* STAGE 3: COMPLETE MISSING DETAILS (CONVERSATIONAL)     */}
+          {/* ====================================================== */}
+          {stage === 3 && (
+            <section className="card p-6 sm:p-8 space-y-6 animate-fade-slide">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-100">
+                <div>
+                  <span className="text-xs font-mono uppercase tracking-widest text-brand-600 font-semibold">
+                    Step 3 of 6 · Quick Follow-Up
+                  </span>
+                  <h2 className="mt-1 text-2xl font-heading font-bold text-gray-900">
+                    Just one quick detail
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStage(4)}
+                  className="text-xs font-semibold text-gray-500 hover:text-brand-600"
+                >
+                  Skip to Location →
+                </button>
+              </div>
+
+              {/* Conversation Thread */}
+              <div className="space-y-3 max-h-[300px] overflow-y-auto p-3 rounded-2xl bg-cream-50 border border-gray-100">
+                {messages.map((msg) =>
+                  msg.role === "citizen" ? (
+                    <div key={msg.id} className="flex flex-col items-end">
+                      <div className="chat-bubble-user bg-[#FFF3E6] text-sm">{msg.text}</div>
+                      <span className="text-[10px] text-gray-400 mt-1">{msg.timestamp}</span>
+                    </div>
+                  ) : (
+                    <div key={msg.id} className="flex items-start gap-2.5">
+                      <span className="w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0">
+                        <Sparkles className="w-4 h-4" />
+                      </span>
+                      <div className="chat-bubble-ai text-sm">{msg.text}</div>
+                    </div>
+                  )
+                )}
+                {isProcessingAI && (
+                  <div className="flex items-center gap-3 pl-2 py-2">
+                    <VoiceLoader size="sm" />
+                    <span className="text-xs text-gray-500">Updating details...</span>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+
+              {/* Voice or Text Reply */}
+              <form onSubmit={handleSendFollowUp} className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => (isListening ? stopListening() : startListening())}
+                  aria-label="Voice reply"
+                  className={`px-4 py-3 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 ${
+                    isListening
+                      ? "bg-brand-500 text-white border-brand-500 animate-pulse"
+                      : "bg-cream-100 text-gray-800 border-orange-200 hover:bg-cream-200"
+                  }`}
+                >
+                  <Mic className="w-4 h-4" />
+                  <span>{isListening ? "Listening..." : "Speak Answer"}</span>
+                </button>
+
+                <input
+                  type="text"
+                  value={followUpInput}
+                  onChange={(e) => setFollowUpInput(e.target.value)}
+                  placeholder="Type or speak your answer..."
+                  className="input-field flex-1 py-3 text-sm"
+                  disabled={isProcessingAI}
+                />
+
+                <button
+                  type="submit"
+                  disabled={isProcessingAI || (!followUpInput.trim() && !interimTranscript.trim())}
+                  className="btn-primary px-6 py-3 text-sm shrink-0"
+                >
+                  <span>Send</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            </section>
+          )}
+
+          {/* ====================================================== */}
+          {/* STAGE 4: LOCATION & EVIDENCE                           */}
+          {/* ====================================================== */}
+          {stage === 4 && (
+            <section className="card p-6 sm:p-8 space-y-6 animate-fade-slide">
+              <div>
+                <span className="text-xs font-mono uppercase tracking-widest text-brand-600 font-semibold">
+                  Step 4 of 6 · Optional Context
+                </span>
+                <h2 className="mt-1 text-2xl sm:text-3xl font-heading font-bold text-gray-900">
+                  Location &amp; Photo Evidence
+                </h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  Confirm where this happened or attach a photo. Both are optional—skip anytime.
+                </p>
+              </div>
+
+              {/* Location Card */}
+              <div className="rounded-2xl bg-cream-50 border border-orange-100 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-brand-500" />
+                    <span className="text-sm font-semibold text-gray-900">
+                      Issue Location
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleUseLocation}
+                    disabled={isLocating}
+                    className="btn-secondary py-2 px-4 text-xs font-semibold"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-brand-500" />
+                    <span>{isLocating ? "Detecting GPS..." : "Use My GPS Location"}</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={reportData?.locationText || location?.address || ""}
+                  onChange={(e) =>
+                    setReportData((prev) => ({
+                      ...(prev || {}),
+                      locationText: e.target.value,
+                    }))
+                  }
+                  placeholder="Enter street, square, or nearby landmark"
+                  className="input-field py-2.5 text-sm"
+                />
+
+                {location && (
+                  <p className="text-xs text-emerald-700 font-medium">
+                    GPS Coordinates confirmed: {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+                  </p>
+                )}
+              </div>
+
+              {/* Photo Evidence Card */}
+              <div className="rounded-2xl bg-cream-50 border border-orange-100 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-brand-500" />
+                    <span className="text-sm font-semibold text-gray-900">
+                      Photo Evidence (Optional)
+                    </span>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    multiple
+                    onChange={handlePhotoUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploadingPhoto}
+                    className="btn-secondary py-2 px-4 text-xs font-semibold"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-brand-500" />
+                    <span>{isUploadingPhoto ? "Uploading..." : "Attach Photo"}</span>
+                  </button>
+                </div>
+
+                {photos.length > 0 && (
+                  <div className="flex flex-wrap gap-3">
+                    {photos.map((url, idx) => (
+                      <div key={`${url}-${idx}`} className="relative group">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt={`Evidence ${idx + 1}`}
+                          className="w-24 h-20 object-cover rounded-xl border border-gray-200"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotos((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="Remove photo"
+                          className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs shadow"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStage(messages.length > 1 ? 3 : 1)}
+                  className="btn-secondary px-5 py-2.5 text-sm"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStage(5)}
+                  className="btn-primary px-7 py-3 text-sm"
+                >
+                  <span>Review Report</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* ====================================================== */}
+          {/* STAGE 5: REVIEW REPORT (ORIGINAL VS PROFESSIONAL)      */}
+          {/* ====================================================== */}
+          {stage === 5 && reportData && (
+            <section className="card p-6 sm:p-8 space-y-6 animate-fade-slide">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-100">
+                <div>
+                  <span className="text-xs font-mono uppercase tracking-widest text-brand-600 font-semibold">
+                    Step 5 of 6 · Final Review
+                  </span>
+                  <h2 className="mt-1 text-2xl sm:text-3xl font-heading font-bold text-gray-900">
+                    Review Before Submitting
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleReadAloud}
+                    className="btn-secondary py-2 px-3.5 text-xs font-semibold"
+                  >
+                    {isSpeakingTTS ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-current text-brand-600" />
+                        <span>Stop Audio</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3.5 h-3.5 text-brand-500" />
+                        <span>Read Aloud</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPreview((p) => !p)}
+                    className="btn-secondary py-2 px-3.5 text-xs font-semibold"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>{isEditingPreview ? "Cancel" : "Edit"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {isEditingPreview ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">
+                        Category
+                      </label>
+                      <select
+                        value={editDraft.category}
+                        onChange={(e) =>
+                          setEditDraft((d) => ({ ...d, category: e.target.value }))
+                        }
+                        className="input-field py-2 text-sm"
+                      >
+                        {Object.entries(categoryLabels).map(([val, lbl]) => (
+                          <option key={val} value={val}>
+                            {lbl}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">
+                        Priority ({editDraft.severity}/5)
+                      </label>
+                      <select
+                        value={editDraft.severity}
+                        onChange={(e) =>
+                          setEditDraft((d) => ({ ...d, severity: Number(e.target.value) }))
+                        }
+                        className="input-field py-2 text-sm"
+                      >
+                        <option value={1}>1 — Low</option>
+                        <option value={2}>2 — Low-Medium</option>
+                        <option value={3}>3 — Medium</option>
+                        <option value={4}>4 — High</option>
+                        <option value={5}>5 — Critical</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      value={editDraft.locationText}
+                      onChange={(e) =>
+                        setEditDraft((d) => ({ ...d, locationText: e.target.value }))
+                      }
+                      className="input-field py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Official Description
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={editDraft.structuredDescription}
+                      onChange={(e) =>
+                        setEditDraft((d) => ({
+                          ...d,
+                          structuredDescription: e.target.value,
+                        }))
+                      }
+                      className="input-field py-2 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveEdit}
+                    className="btn-primary py-2.5 px-6 text-sm"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {/* Title & Badges */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                      <CategoryIcon category={categoryKey} className="w-5 h-5 text-brand-500" />
+                      <span>{issueTitle}</span>
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`${priorityMeta.badgeClass} inline-flex items-center gap-1`}>
+                        <ArrowUp className="w-3 h-3" />
+                        {priorityMeta.label}
+                      </span>
+                      {reportData.safetyRisk && (
+                        <span className="badge bg-red-50 text-red-700 border border-red-200 inline-flex items-center gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          Safety Risk
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Side-by-Side Original Voice vs Authority Version */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="rounded-2xl bg-cream-100 border border-orange-100 p-4 space-y-2">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-brand-700 font-semibold">
+                        Your Original Voice (Preserved)
+                      </span>
+                      <p className="text-sm italic text-gray-800 leading-relaxed">
+                        &ldquo;{originalTexts.join(" ")}&rdquo;
+                      </p>
+                      {reportData.emotionTags && reportData.emotionTags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {reportData.emotionTags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-orange-200 text-brand-700"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl bg-white border border-gray-200 p-4 space-y-2">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 font-semibold">
+                        Authority-Ready Summary
+                      </span>
+                      <p className="text-sm text-gray-800 leading-relaxed">
+                        {reportData.structuredDescription}
+                      </p>
+                      {reportData.toneRewriteNote && (
+                        <p className="text-[11px] text-gray-500 italic pt-1">
+                          Note: {reportData.toneRewriteNote}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Location & Photos */}
+                  <div className="flex items-center gap-2 text-sm text-gray-700 bg-cream-50 rounded-xl px-4 py-2.5 border border-gray-100">
+                    <MapPin className="w-4 h-4 text-brand-500 shrink-0" />
+                    <span>
+                      {reportData.locationText || location?.address || "Location not specified"}
+                    </span>
+                  </div>
+
+                  {photos.length > 0 && (
+                    <div className="flex flex-wrap gap-3">
+                      {photos.map((url, idx) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={`${url}-${idx}`}
+                          src={url}
+                          alt={`Evidence ${idx + 1}`}
+                          className="w-28 h-24 object-cover rounded-xl border border-gray-200"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setStage(4)}
+                  className="btn-secondary px-5 py-2.5 text-sm"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Location</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmReport}
+                  disabled={isSubmitting}
+                  className="btn-primary px-7 py-3 text-sm sm:text-base"
+                >
+                  {isSubmitting ? "Submitting Report..." : "Confirm & Submit →"}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* ====================================================== */}
+          {/* STAGE 6: SUBMISSION SUCCESS                            */}
+          {/* ====================================================== */}
+          {stage === 6 && trackingRef && (
+            <section className="card p-8 sm:p-10 text-center space-y-6 animate-fade-slide">
+              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                <Check className="w-8 h-8 stroke-[2.5]" />
+              </div>
+
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-heading font-bold text-gray-900">
+                  Report Submitted Successfully
+                </h2>
+                <p className="mt-1.5 text-sm text-gray-600">
+                  Your voice has been logged and routed for action.
+                </p>
+              </div>
+
+              <div className="bg-cream-200 border border-brand-200 rounded-2xl p-5 max-w-md mx-auto">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
+                  Tracking Reference
+                </p>
+                <div className="mt-2 flex items-center justify-center gap-3">
+                  <span className="text-xl sm:text-2xl font-mono font-bold text-brand-700">
                     {trackingRef}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyTrackingRef}
-                    className="btn-secondary py-2 px-4 text-sm"
+                    className="btn-secondary py-1.5 px-3 text-xs"
                   >
-                    {copiedRef ? (
-                      <>
-                        <span className="text-green-600">✓</span>
-                        <span>Copied!</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                          />
-                        </svg>
-                        <span>Copy Ref</span>
-                      </>
-                    )}
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedRef ? "Copied!" : "Copy"}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Quick Summary */}
               {reportData && (
-                <div className="mt-6 text-left bg-cream-50 rounded-xl p-4 border border-gray-100 space-y-2 text-sm">
+                <div className="text-left bg-cream-50 rounded-2xl p-4 border border-gray-100 space-y-2 text-sm max-w-xl mx-auto">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900">
                       <CategoryIcon category={categoryKey} className="w-4 h-4 text-brand-500" />
                       <span>{issueTitle}</span>
                     </span>
-                    <span className={`${priorityMeta.badgeClass} inline-flex items-center gap-1`}>
-                      <ArrowUp className="w-3 h-3" />
-                      {priorityMeta.label}
-                    </span>
+                    <span className={priorityMeta.badgeClass}>{priorityMeta.label}</span>
                   </div>
-                  {(reportData.locationText || location?.address) && (
-                    <p className="text-gray-600 flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-brand-500 shrink-0" />
-                      <span>{reportData.locationText || location?.address}</span>
-                    </p>
-                  )}
-                  <p className="text-gray-700">{reportData.structuredDescription}</p>
+                  <p className="text-gray-700 text-xs sm:text-sm">
+                    {reportData.structuredDescription}
+                  </p>
                   {photos.length > 0 && (
                     <div className="pt-2 flex flex-wrap gap-2">
                       {photos.map((url, idx) => (
@@ -754,7 +1274,7 @@ export default function ReportIssuePage() {
                         <img
                           key={`${url}-${idx}`}
                           src={url}
-                          alt={`Submitted evidence ${idx + 1}`}
+                          alt={`Evidence ${idx + 1}`}
                           className="w-24 h-20 object-cover rounded-lg border border-gray-200"
                         />
                       ))}
@@ -763,21 +1283,31 @@ export default function ReportIssuePage() {
                 </div>
               )}
 
-              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowPrintReport(true)}
-                  className="btn-secondary w-full sm:w-auto border-brand-200 text-brand-700 hover:bg-brand-50"
+                  className="btn-secondary py-2.5 px-4 text-sm border-brand-200 text-brand-700 hover:bg-brand-50"
                 >
                   <Printer className="w-4 h-4" />
                   <span>Print Report</span>
                 </button>
-                <Link href={`/track?ref=${encodeURIComponent(trackingRef)}`} className="btn-primary w-full sm:w-auto">
-                  <span>Track Your Report</span>
-                  <span>→</span>
+                <Link
+                  href={`/track?ref=${encodeURIComponent(trackingRef)}`}
+                  className="btn-primary py-2.5 px-5 text-sm"
+                >
+                  <span>Track Report</span>
+                  <ArrowRight className="w-4 h-4" />
                 </Link>
-                <button type="button" onClick={handleResetAll} className="btn-secondary w-full sm:w-auto">
-                  Report Another Issue
+                <Link href="/my-reports" className="btn-secondary py-2.5 px-4 text-sm">
+                  My Reports
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="btn-ghost py-2.5 px-4 text-sm"
+                >
+                  Report Another
                 </button>
               </div>
 
@@ -805,698 +1335,7 @@ export default function ReportIssuePage() {
                   }}
                 />
               )}
-            </div>
-          ) : (
-            /* TWO-COLUMN DESKTOP LAYOUT */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-              {/* LEFT COLUMN (WIDER): Chat-style conversation & voice interface */}
-              <section className="lg:col-span-7 bg-white rounded-2xl shadow-card border border-gray-100 flex flex-col overflow-hidden">
-                {/* Top Bar: Language Selector Pills */}
-                <div className="px-5 py-4 border-b border-gray-100 bg-cream-50 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-green-500" />
-                    <span className="text-sm font-semibold text-gray-800">
-                      Civitas Voice Assistant
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5" role="group" aria-label="Select Language">
-                    {(["English", "Hindi", "Marathi"] as LanguageName[]).map((langName) => {
-                      const active = language === langName;
-                      return (
-                        <button
-                          key={langName}
-                          type="button"
-                          onClick={() => handleLanguageChange(langName)}
-                          className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all ${
-                            active
-                              ? "bg-brand-500 text-white shadow-sm"
-                              : "bg-white text-gray-700 border border-gray-200 hover:bg-cream-200"
-                          }`}
-                        >
-                          {langName}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Chat Messages Stream */}
-                <div className="p-5 space-y-4 min-h-[280px] max-h-[380px] overflow-y-auto bg-cream-50/50">
-                  {messages.map((msg) =>
-                    msg.role === "citizen" ? (
-                      <div key={msg.id} className="flex flex-col items-end">
-                        <div className="chat-bubble-user bg-[#FFF3E6] text-gray-900 rounded-2xl rounded-br-sm px-4 py-3 shadow-sm">
-                          <p className="text-sm sm:text-base leading-relaxed whitespace-pre-wrap">
-                            {msg.text}
-                          </p>
-                        </div>
-                        <span className="mt-1 text-[11px] text-gray-400 pr-1">{msg.timestamp}</span>
-                      </div>
-                    ) : (
-                      <div key={msg.id} className="flex items-start gap-3">
-                        {/* AI Avatar */}
-                        <div
-                          className="w-9 h-9 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm text-sm font-semibold"
-                          aria-hidden="true"
-                        >
-                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"
-                            />
-                          </svg>
-                        </div>
-                        <div className="flex flex-col items-start flex-1">
-                          <div className="chat-bubble-ai bg-white text-gray-900 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm border border-gray-100">
-                            <p className="text-sm sm:text-base leading-relaxed whitespace-pre-wrap">
-                              {msg.text}
-                            </p>
-                          </div>
-                          <span className="mt-1 text-[11px] text-gray-400 pl-1">{msg.timestamp}</span>
-                        </div>
-                      </div>
-                    )
-                  )}
-
-                  {isProcessingAI && (
-                    <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm">
-                        <span className="animate-pulse text-xs font-bold">AI</span>
-                      </div>
-                      <div className="chat-bubble-ai bg-white px-4 py-3 rounded-2xl rounded-bl-sm shadow-sm border border-gray-100">
-                        <div className="flex items-center gap-3 py-0.5">
-                          <VoiceLoader size="sm" />
-                          <span className="text-xs text-gray-500">Understanding your report...</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div ref={chatEndRef} />
-                </div>
-
-                {/* Voice Recording Area */}
-                <div className="px-5 py-5 border-t border-gray-100 bg-white">
-                  <div className="bg-cream-100 border border-brand-100 rounded-2xl p-4 sm:p-5 flex flex-col items-center">
-                    {/* Waveform Visualization & Large Circular Mic Button */}
-                    <div className="flex items-center justify-center gap-4 sm:gap-6 w-full">
-                      {/* Left Waveform Bars */}
-                      <div className="flex items-center gap-1 h-10" aria-hidden="true">
-                        {[16, 28, 20, 34, 24, 14].map((h, idx) => (
-                          <span
-                            key={`wl-${idx}`}
-                            className={`w-1.5 rounded-full transition-all duration-300 ${
-                              isListening
-                                ? "bg-brand-500 animate-pulse"
-                                : "bg-brand-200"
-                            }`}
-                            style={{
-                              height: isListening ? `${h}px` : `${Math.max(8, Math.floor(h * 0.4))}px`,
-                              animationDelay: `${idx * 100}ms`,
-                            }}
-                          />
-                        ))}
-                      </div>
-
-                      {/* Large Circular Mic Button */}
-                      <button
-                        type="button"
-                        onClick={handleMicToggle}
-                        aria-label={isListening ? "Stop voice recording" : "Start voice recording"}
-                        className={isListening ? "mic-button-active" : "mic-button"}
-                      >
-                        <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"
-                          />
-                        </svg>
-                      </button>
-
-                      {/* Right Waveform Bars */}
-                      <div className="flex items-center gap-1 h-10" aria-hidden="true">
-                        {[14, 24, 34, 20, 28, 16].map((h, idx) => (
-                          <span
-                            key={`wr-${idx}`}
-                            className={`w-1.5 rounded-full transition-all duration-300 ${
-                              isListening
-                                ? "bg-brand-500 animate-pulse"
-                                : "bg-brand-200"
-                            }`}
-                            style={{
-                              height: isListening ? `${h}px` : `${Math.max(8, Math.floor(h * 0.4))}px`,
-                              animationDelay: `${idx * 120}ms`,
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Listening indicator */}
-                    <div className="mt-3 min-h-[20px] flex items-center justify-center">
-                      {isListening ? (
-                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-600">
-                          <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
-                          <span>● Listening...</span>
-                        </span>
-                      ) : (
-                        <span className="text-xs text-gray-500">
-                          {isSpeechSupported
-                            ? `Tap the microphone to speak in ${language}`
-                            : "Voice works best in Chrome/Edge — you can type below anytime"}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Transcript Preview Bar */}
-                    {(activeTranscriptPreview || isListening) && (
-                      <div className="mt-3 w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm text-gray-800 flex items-center justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-medium text-brand-600 mr-2">Transcript:</span>
-                          {activeTranscriptPreview ? (
-                            <span>
-                              {transcript}
-                              {interimTranscript && (
-                                <span className="text-gray-400 italic"> {interimTranscript}</span>
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-gray-400 italic">Waiting for speech...</span>
-                          )}
-                        </div>
-                        {activeTranscriptPreview && (
-                          <button
-                            type="button"
-                            onClick={() => handleSendMessage(activeTranscriptPreview)}
-                            disabled={isProcessingAI}
-                            className="text-xs font-semibold text-brand-600 hover:text-brand-700 shrink-0"
-                          >
-                            Send ↵
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Control Buttons: Pause, Stop, Cancel */}
-                    <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={pauseListening}
-                        disabled={!isListening}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-gray-300 bg-white text-gray-700 text-xs sm:text-sm font-medium hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                      >
-                        <Pause className="w-3.5 h-3.5" />
-                        <span>Pause</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleStopRecording}
-                        disabled={!isListening && !activeTranscriptPreview}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-brand-300 bg-white text-brand-700 text-xs sm:text-sm font-medium hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                      >
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>Stop</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCancelRecording}
-                        disabled={!isListening && !activeTranscriptPreview}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-red-200 bg-white text-red-600 text-xs sm:text-sm font-medium hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Cancel</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Error / Speech Notice */}
-                  {(speechError || statusError) && (
-                    <div className="mt-3 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-700 flex items-center justify-between gap-2">
-                      <span>{statusError || speechError}</span>
-                      <button
-                        type="button"
-                        onClick={() => setStatusError(null)}
-                        className="text-red-500 hover:text-red-700 font-bold"
-                        aria-label="Dismiss error"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Attached Photos & Detected Location Pills */}
-                  {(photos.length > 0 || location) && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {location && (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-xs text-brand-800">
-                          <MapPin className="w-3.5 h-3.5 text-brand-500 shrink-0" />
-                          <span className="truncate max-w-[220px]">
-                            {location.address || `${location.lat.toFixed(4)}, ${location.lng.toFixed(4)}`}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setLocation(null)}
-                            className="ml-1 text-brand-600 hover:text-brand-900 font-bold"
-                            aria-label="Remove location"
-                          >
-                            ×
-                          </button>
-                        </span>
-                      )}
-
-                      {photos.map((url, idx) => (
-                        <div
-                          key={`${url}-${idx}`}
-                          className="relative group inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-cream-200 border border-gray-200 text-xs text-gray-700"
-                        >
-                          <img
-                            src={url}
-                            alt={`Attached issue ${idx + 1}`}
-                            className="w-5 h-5 rounded-full object-cover"
-                          />
-                          <span>Photo {idx + 1}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePhoto(idx)}
-                            className="text-gray-500 hover:text-red-600 font-bold"
-                            aria-label={`Remove photo ${idx + 1}`}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Bottom Bar: Attach Photo, Use Current Location, Text Input, Orange Send Button */}
-                  <div className="mt-4 space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={handlePhotoUpload}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isUploadingPhoto}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs sm:text-sm font-medium hover:bg-cream-200 transition-colors disabled:opacity-50"
-                      >
-                        {/* Camera Icon */}
-                        <svg className="w-4 h-4 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"
-                          />
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span>{isUploadingPhoto ? "Uploading..." : "Attach Photo"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleUseLocation}
-                        disabled={isLocating}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs sm:text-sm font-medium hover:bg-cream-200 transition-colors disabled:opacity-50"
-                      >
-                        {/* Pin Icon */}
-                        <svg className="w-4 h-4 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                          />
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span>{isLocating ? "Detecting GPS..." : "Use Current Location"}</span>
-                      </button>
-                    </div>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleSendMessage();
-                      }}
-                      className="flex items-center gap-2"
-                    >
-                      <input
-                        type="text"
-                        value={textInput}
-                        onChange={(e) => {
-                          setTextInput(e.target.value);
-                          if (!e.target.value && transcript) {
-                            setTranscript("");
-                          }
-                        }}
-                        placeholder={`Type your issue in ${language}...`}
-                        className="input-field flex-1 py-3"
-                        disabled={isProcessingAI}
-                      />
-                      <button
-                        type="submit"
-                        disabled={isProcessingAI || (!textInput.trim() && !activeTranscriptPreview)}
-                        aria-label="Send message"
-                        className="w-12 h-12 rounded-xl bg-brand-500 text-white flex items-center justify-center hover:bg-brand-600 active:scale-95 transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                      >
-                        {/* Arrow Icon */}
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-7-7l7 7-7 7" />
-                        </svg>
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              </section>
-
-              {/* RIGHT COLUMN: Report Preview Card */}
-              <aside className="lg:col-span-5">
-                <div className="card sticky top-24 border-gray-100 shadow-card">
-                  {/* Card Header */}
-                  <div className="flex items-center justify-between gap-3 pb-4 border-b border-gray-100">
-                    <div>
-                      <h2 className="text-xl font-heading font-bold text-gray-900">
-                        Report Preview
-                      </h2>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {reportData
-                          ? "Structured summary ready for authorities"
-                          : "Live preview appears as you describe the issue"}
-                      </p>
-                    </div>
-
-                    {reportData && (
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingPreview((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs sm:text-sm font-medium text-gray-700 hover:bg-cream-200 transition-colors"
-                      >
-                        {isEditingPreview ? (
-                          <span>Cancel</span>
-                        ) : (
-                          <>
-                            <Pencil className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Loading Skeleton or Empty Preview State */}
-                  {!reportData && isProcessingAI ? (
-                    <div className="pt-5 space-y-4 animate-pulse" aria-label="Generating report preview">
-                      <div className="w-full h-36 rounded-2xl bg-cream-200" />
-                      <div className="flex items-center justify-between">
-                        <div className="h-6 w-28 rounded-full bg-cream-300" />
-                        <div className="h-6 w-24 rounded-full bg-cream-200" />
-                      </div>
-                      <div className="h-6 w-3/4 rounded-lg bg-cream-300" />
-                      <div className="h-10 w-full rounded-xl bg-cream-200" />
-                      <div className="space-y-2 pt-2">
-                        <div className="h-3.5 w-full rounded bg-cream-200" />
-                        <div className="h-3.5 w-5/6 rounded bg-cream-200" />
-                        <div className="h-3.5 w-2/3 rounded bg-cream-200" />
-                      </div>
-                      <div className="h-12 w-full rounded-xl bg-cream-300 mt-4" />
-                    </div>
-                  ) : !reportData ? (
-                    <div className="py-10 text-center space-y-4">
-                      {photos.length > 0 ? (
-                        <div className="rounded-xl overflow-hidden border border-gray-100">
-                          <img
-                            src={photos[0]}
-                            alt="Uploaded issue preview"
-                            className="w-full h-48 object-cover rounded-xl"
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-16 h-16 mx-auto rounded-2xl bg-cream-200 text-brand-500 flex items-center justify-center">
-                          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                            />
-                          </svg>
-                        </div>
-                      )}
-
-                      <div>
-                        <p className="text-sm font-medium text-gray-800">
-                          Speak or type your issue in the chat
-                        </p>
-                        <p className="text-xs text-gray-500 mt-1 max-w-xs mx-auto">
-                          Civitas Lens will automatically extract the category, severity, location, and write a clean official report here.
-                        </p>
-                      </div>
-
-                      {location && (
-                        <div className="inline-flex items-center gap-1.5 text-xs text-gray-600 bg-cream-200 px-3 py-1.5 rounded-full">
-                          <MapPin className="w-3.5 h-3.5 text-brand-500 shrink-0" />
-                          <span>{location.address}</span>
-                        </div>
-                      )}
-                    </div>
-                  ) : isEditingPreview ? (
-                    /* Edit Mode */
-                    <div className="pt-4 space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">
-                          Issue Category
-                        </label>
-                        <select
-                          value={editDraft.category}
-                          onChange={(e) => setEditDraft((d) => ({ ...d, category: e.target.value }))}
-                          className="input-field py-2 text-sm"
-                        >
-                          {Object.entries(categoryLabels).map(([key, label]) => (
-                            <option key={key} value={key}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">
-                          Specific Issue Title (optional)
-                        </label>
-                        <input
-                          type="text"
-                          value={editDraft.subcategory}
-                          onChange={(e) => setEditDraft((d) => ({ ...d, subcategory: e.target.value }))}
-                          placeholder="e.g., Deep pothole near school gate"
-                          className="input-field py-2 text-sm"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">
-                          Priority Level ({editDraft.severity}/5)
-                        </label>
-                        <select
-                          value={editDraft.severity}
-                          onChange={(e) =>
-                            setEditDraft((d) => ({ ...d, severity: Number(e.target.value) }))
-                          }
-                          className="input-field py-2 text-sm"
-                        >
-                          <option value={1}>1 — Low (Minor inconvenience)</option>
-                          <option value={2}>2 — Low-Medium</option>
-                          <option value={3}>3 — Medium Priority</option>
-                          <option value={4}>4 — High Priority</option>
-                          <option value={5}>5 — Critical / Safety Emergency</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">
-                          Location / Landmark
-                        </label>
-                        <input
-                          type="text"
-                          value={editDraft.locationText}
-                          onChange={(e) => setEditDraft((d) => ({ ...d, locationText: e.target.value }))}
-                          placeholder="Street, area, or nearby landmark"
-                          className="input-field py-2 text-sm"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">
-                          Official Description
-                        </label>
-                        <textarea
-                          rows={4}
-                          value={editDraft.structuredDescription}
-                          onChange={(e) =>
-                            setEditDraft((d) => ({ ...d, structuredDescription: e.target.value }))
-                          }
-                          className="input-field py-2 text-sm"
-                        />
-                      </div>
-
-                      <div className="flex gap-2">
-                        <button type="button" onClick={handleSaveEdit} className="btn-primary flex-1 py-2.5 text-sm">
-                          Save Changes
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsEditingPreview(false)}
-                          className="btn-secondary py-2.5 text-sm"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    /* Preview Display Mode */
-                    <div className="pt-4 space-y-4">
-                      {/* Large Rounded Photo Preview */}
-                      {photos.length > 0 ? (
-                        <div className="space-y-2">
-                          <img
-                            src={photos[0]}
-                            alt="Reported issue"
-                            className="w-full h-48 object-cover rounded-2xl border border-gray-100"
-                          />
-                          {photos.length > 1 && (
-                            <div className="flex gap-2 overflow-x-auto pb-1">
-                              {photos.slice(1).map((url, idx) => (
-                                <img
-                                  key={`${url}-${idx}`}
-                                  src={url}
-                                  alt={`Issue attachment ${idx + 2}`}
-                                  className="w-16 h-16 rounded-xl object-cover border border-gray-100 shrink-0"
-                                />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="w-full h-32 rounded-2xl border-2 border-dashed border-gray-200 bg-cream-50 hover:border-brand-300 hover:bg-cream-200 transition-colors flex flex-col items-center justify-center gap-1 text-gray-500"
-                        >
-                          <svg className="w-6 h-6 text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"
-                            />
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                          <span className="text-xs font-medium">Add a photo of the issue (optional)</span>
-                        </button>
-                      )}
-
-                      {/* Issue Title & Priority Badge */}
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className={`${priorityMeta.badgeClass} inline-flex items-center gap-1`}>
-                            <ArrowUp className="w-3 h-3" />
-                            {priorityMeta.label}
-                          </span>
-                          {reportData.safetyRisk && (
-                            <span className="badge bg-red-50 text-red-700 border border-red-200 inline-flex items-center gap-1">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              Safety Risk
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="text-lg sm:text-xl font-bold text-gray-900 font-body flex items-center gap-2">
-                          <CategoryIcon category={categoryKey} className="w-5 h-5 text-brand-500 shrink-0" />
-                          <span>{issueTitle}</span>
-                        </h3>
-                      </div>
-
-                      {/* Location with Pin Icon */}
-                      <div className="flex items-start gap-2 text-sm text-gray-700 bg-cream-100 rounded-xl px-3.5 py-2.5">
-                        <svg
-                          className="w-4 h-4 text-brand-500 mt-0.5 shrink-0"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                          />
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span className="flex-1">
-                          {reportData.locationText || location?.address || (
-                            <span className="text-gray-400 italic">
-                              Location not specified yet — mention in chat or use GPS
-                            </span>
-                          )}
-                        </span>
-                      </div>
-
-                      {/* Structured Description + TTS Read-back */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                            Description
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleReadAloud}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-700"
-                          >
-                            {isSpeakingTTS ? (
-                              <>
-                                <Square className="w-3.5 h-3.5 fill-current" />
-                                <span>Stop Audio</span>
-                              </>
-                            ) : (
-                              <>
-                                <Volume2 className="w-3.5 h-3.5" />
-                                <span>Read Aloud</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <p className="text-sm text-gray-700 leading-relaxed bg-cream-50 rounded-xl p-3.5 border border-gray-100">
-                          {reportData.structuredDescription}
-                        </p>
-                        {reportData.toneRewriteNote && (
-                          <p className="text-[11px] text-gray-500 italic">
-                            Note: {reportData.toneRewriteNote}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Reported On Date */}
-                      <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t border-gray-100">
-                        <span>Reported On</span>
-                        <span className="font-medium text-gray-700">{formattedToday}</span>
-                      </div>
-
-                      {/* Confirm Button - never blocked by background follow-up */}
-                      <button
-                        type="button"
-                        onClick={handleConfirmReport}
-                        disabled={isSubmitting}
-                        className="btn-primary w-full py-3.5 text-base font-semibold"
-                      >
-                        {isSubmitting ? "Submitting Report..." : "Confirm →"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </aside>
-            </div>
+            </section>
           )}
         </div>
       </main>

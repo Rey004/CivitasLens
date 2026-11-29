@@ -3,7 +3,20 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { Zap, ShieldAlert, AlertTriangle, Sparkles, LogOut, Printer } from "lucide-react";
+import {
+  Zap,
+  ShieldAlert,
+  AlertTriangle,
+  Sparkles,
+  LogOut,
+  Printer,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  Clock,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import { SignOutConfirmModal } from "@/components/ui/SignOutConfirmModal";
 import {
@@ -19,7 +32,7 @@ import {
 import "leaflet/dist/leaflet.css";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { CivitasLogo } from "@/components/ui/CivitasLogo";
-import { categoryLabels } from "@/lib/ai/schemas";
+import { categoryLabels, categoryDepartments } from "@/lib/ai/schemas";
 import { maskProfanity, containsProfanity } from "@/lib/utils/profanity";
 import { getCurrentUser, logoutUser, type AuthUser } from "@/lib/auth/auth";
 
@@ -45,7 +58,18 @@ const Popup = dynamic(
 // Types
 // ============================================
 type NavTab = "overview" | "reports" | "map" | "settings";
-type StatusFilter = "ALL" | "PENDING" | "IN_PROGRESS" | "RESOLVED";
+type StatusFilter =
+  | "ALL"
+  | "PENDING"
+  | "RECEIVED"
+  | "ACKNOWLEDGED"
+  | "IN_PROGRESS"
+  | "RESOLVED";
+type PriorityFilter = "ALL" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+type DateRangeFilter = "ALL" | "TODAY" | "7D" | "30D" | "CUSTOM";
+type AssignmentFilter = "ALL" | "ASSIGNED" | "UNASSIGNED";
+type IncidentTypeFilter = "ALL" | "INDIVIDUAL" | "CLUSTERED";
+type SortOption = "NEWEST" | "OLDEST" | "HIGHEST_PRIORITY" | "MOST_REPORTED";
 type UpdatableStatus = "ACKNOWLEDGED" | "IN_PROGRESS" | "RESOLVED";
 type TrendRange = "7d" | "30d" | "90d";
 
@@ -461,8 +485,24 @@ export default function AuthorityDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [subcategoryFilter, setSubcategoryFilter] = useState<string>("ALL");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("ALL");
+  const [departmentFilter, setDepartmentFilter] = useState<string>("ALL");
+  const [dateRangeFilter, setDateRangeFilter] = useState<DateRangeFilter>("ALL");
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
+  const [assignmentFilter, setAssignmentFilter] = useState<AssignmentFilter>("ALL");
+  const [incidentTypeFilter, setIncidentTypeFilter] =
+    useState<IncidentTypeFilter>("ALL");
+  const [sortBy, setSortBy] = useState<SortOption>("NEWEST");
   const [trendRange, setTrendRange] = useState<TrendRange>("30d");
   const [showNotifications, setShowNotifications] = useState(false);
+
+  // Drawer collapsible sections
+  const [drawerLocationOpen, setDrawerLocationOpen] = useState(true);
+  const [drawerLinkedOpen, setDrawerLinkedOpen] = useState(false);
+  const [drawerTimelineOpen, setDrawerTimelineOpen] = useState(false);
 
   // Data state
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
@@ -697,6 +737,9 @@ export default function AuthorityDashboardPage() {
           (r) => r.status === "RECEIVED" || r.status === "ACKNOWLEDGED"
         ).length
       : 0;
+    const inProgressReports = hasLiveReports
+      ? reports.filter((r) => r.status === "IN_PROGRESS").length
+      : 0;
     const highPriorityIncidents = hasLiveIncidents
       ? incidents.filter((i) => i.maxSeverity >= 4 || i.hasEscalation).length
       : hasLiveReports
@@ -709,11 +752,43 @@ export default function AuthorityDashboardPage() {
     return {
       totalReports,
       pendingReports,
+      inProgressReports,
       highPriorityIncidents,
       resolvedIssues,
       isLive: hasLiveReports || hasLiveIncidents,
     };
   }, [reports, incidents]);
+
+  const needsAttentionReports = useMemo(() => {
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    return reports
+      .filter((r) => r.status !== "RESOLVED")
+      .map((r) => {
+        const ageDays = Math.floor(
+          (now - new Date(r.createdAt).getTime()) / dayMs
+        );
+        const isHighPriority = r.severity >= 4 || r.escalationFlag;
+        const isUnassigned = r.status === "RECEIVED";
+        const isAgeing = ageDays >= 5;
+        const reasons: string[] = [];
+        if (isHighPriority) reasons.push("High Priority");
+        if (isUnassigned) reasons.push("Unassigned");
+        if (isAgeing) reasons.push(`Ageing ${ageDays}d`);
+        return { report: r, ageDays, isHighPriority, isUnassigned, isAgeing, reasons };
+      })
+      .filter((item) => item.reasons.length > 0)
+      .sort((a, b) => {
+        if (b.reasons.length !== a.reasons.length) {
+          return b.reasons.length - a.reasons.length;
+        }
+        if (b.report.severity !== a.report.severity) {
+          return b.report.severity - a.report.severity;
+        }
+        return b.ageDays - a.ageDays;
+      })
+      .slice(0, 6);
+  }, [reports]);
 
   const trendData = useMemo(() => {
     if (trendRange === "7d") {
@@ -771,28 +846,221 @@ export default function AuthorityDashboardPage() {
       .slice(0, 3);
   }, [incidents, searchQuery]);
 
+  const availableSubcategories = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of reports) {
+      if (categoryFilter !== "ALL" && r.category !== categoryFilter) continue;
+      if (r.subcategory && r.subcategory.trim()) {
+        set.add(r.subcategory.trim());
+      }
+    }
+    return Array.from(set).sort();
+  }, [reports, categoryFilter]);
+
+  const availableDepartments = useMemo(() => {
+    return Array.from(new Set(Object.values(categoryDepartments))).sort();
+  }, []);
+
+  const clearAllFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("ALL");
+    setCategoryFilter("ALL");
+    setSubcategoryFilter("ALL");
+    setPriorityFilter("ALL");
+    setDepartmentFilter("ALL");
+    setDateRangeFilter("ALL");
+    setCustomStartDate("");
+    setCustomEndDate("");
+    setLocationFilter("");
+    setAssignmentFilter("ALL");
+    setIncidentTypeFilter("ALL");
+    setSortBy("NEWEST");
+  };
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = [];
+    if (statusFilter !== "ALL") {
+      chips.push({
+        key: "status",
+        label: `Status: ${STATUS_META[statusFilter]?.label || statusFilter}`,
+        onClear: () => setStatusFilter("ALL"),
+      });
+    }
+    if (priorityFilter !== "ALL") {
+      chips.push({
+        key: "priority",
+        label: `Priority: ${priorityFilter}`,
+        onClear: () => setPriorityFilter("ALL"),
+      });
+    }
+    if (categoryFilter !== "ALL") {
+      chips.push({
+        key: "category",
+        label: `Category: ${categoryLabels[categoryFilter] || categoryFilter}`,
+        onClear: () => {
+          setCategoryFilter("ALL");
+          setSubcategoryFilter("ALL");
+        },
+      });
+    }
+    if (subcategoryFilter !== "ALL") {
+      chips.push({
+        key: "subcategory",
+        label: `Subcategory: ${subcategoryFilter}`,
+        onClear: () => setSubcategoryFilter("ALL"),
+      });
+    }
+    if (departmentFilter !== "ALL") {
+      chips.push({
+        key: "department",
+        label: `Dept: ${departmentFilter}`,
+        onClear: () => setDepartmentFilter("ALL"),
+      });
+    }
+    if (dateRangeFilter !== "ALL") {
+      chips.push({
+        key: "date",
+        label: `Date: ${dateRangeFilter}`,
+        onClear: () => {
+          setDateRangeFilter("ALL");
+          setCustomStartDate("");
+          setCustomEndDate("");
+        },
+      });
+    }
+    if (locationFilter.trim()) {
+      chips.push({
+        key: "location",
+        label: `Area: ${locationFilter.trim()}`,
+        onClear: () => setLocationFilter(""),
+      });
+    }
+    if (assignmentFilter !== "ALL") {
+      chips.push({
+        key: "assignment",
+        label:
+          assignmentFilter === "ASSIGNED" ? "Assigned" : "Unassigned",
+        onClear: () => setAssignmentFilter("ALL"),
+      });
+    }
+    if (incidentTypeFilter !== "ALL") {
+      chips.push({
+        key: "type",
+        label:
+          incidentTypeFilter === "CLUSTERED"
+            ? "Clustered Incidents"
+            : "Individual Reports",
+        onClear: () => setIncidentTypeFilter("ALL"),
+      });
+    }
+    if (searchQuery.trim()) {
+      chips.push({
+        key: "search",
+        label: `Search: "${searchQuery.trim()}"`,
+        onClear: () => setSearchQuery(""),
+      });
+    }
+    return chips;
+  }, [
+    statusFilter,
+    priorityFilter,
+    categoryFilter,
+    subcategoryFilter,
+    departmentFilter,
+    dateRangeFilter,
+    locationFilter,
+    assignmentFilter,
+    incidentTypeFilter,
+    searchQuery,
+  ]);
+
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return reports.filter((r) => {
-      // Status tab filter
+    const locQ = locationFilter.trim().toLowerCase();
+    const now = new Date();
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime();
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    const filtered = reports.filter((r) => {
+      // Status filter
       if (statusFilter === "PENDING") {
         if (r.status !== "RECEIVED" && r.status !== "ACKNOWLEDGED") return false;
-      } else if (statusFilter === "IN_PROGRESS") {
-        if (r.status !== "IN_PROGRESS") return false;
-      } else if (statusFilter === "RESOLVED") {
-        if (r.status !== "RESOLVED") return false;
+      } else if (statusFilter !== "ALL" && r.status !== statusFilter) {
+        return false;
       }
 
-      // Category filter (Reports tab)
+      // Priority filter
+      if (priorityFilter === "CRITICAL" && r.severity < 5) return false;
+      if (priorityFilter === "HIGH" && r.severity !== 4) return false;
+      if (priorityFilter === "MEDIUM" && r.severity !== 3) return false;
+      if (priorityFilter === "LOW" && r.severity > 2) return false;
+
+      // Category & Subcategory filter
       if (categoryFilter !== "ALL" && r.category !== categoryFilter) {
         return false;
       }
+      if (
+        subcategoryFilter !== "ALL" &&
+        (r.subcategory || "").trim() !== subcategoryFilter
+      ) {
+        return false;
+      }
+
+      // Department filter
+      if (departmentFilter !== "ALL") {
+        const dept = categoryDepartments[r.category] || "General Civic";
+        if (dept !== departmentFilter) return false;
+      }
+
+      // Date range filter
+      if (dateRangeFilter !== "ALL") {
+        const createdMs = new Date(r.createdAt).getTime();
+        if (dateRangeFilter === "TODAY" && createdMs < startOfToday) return false;
+        if (dateRangeFilter === "7D" && now.getTime() - createdMs > 7 * dayMs)
+          return false;
+        if (dateRangeFilter === "30D" && now.getTime() - createdMs > 30 * dayMs)
+          return false;
+        if (dateRangeFilter === "CUSTOM") {
+          if (customStartDate) {
+            const sMs = new Date(customStartDate).getTime();
+            if (!Number.isNaN(sMs) && createdMs < sMs) return false;
+          }
+          if (customEndDate) {
+            const eMs = new Date(customEndDate).getTime() + dayMs - 1;
+            if (!Number.isNaN(eMs) && createdMs > eMs) return false;
+          }
+        }
+      }
+
+      // Location / area filter
+      if (locQ) {
+        const locHay = `${r.locationText || ""} ${r.address || ""}`.toLowerCase();
+        if (!locHay.includes(locQ)) return false;
+      }
+
+      // Assignment filter
+      if (assignmentFilter === "UNASSIGNED" && r.status !== "RECEIVED") {
+        return false;
+      }
+      if (assignmentFilter === "ASSIGNED" && r.status === "RECEIVED") {
+        return false;
+      }
+
+      // Incident type filter
+      const clusterCount = r.cluster?.reportCount ?? 1;
+      if (incidentTypeFilter === "CLUSTERED" && clusterCount <= 1) return false;
+      if (incidentTypeFilter === "INDIVIDUAL" && clusterCount > 1) return false;
 
       // Search query
       if (!q) return true;
       const hay = [
         r.trackingRef,
         r.category,
+        r.subcategory || "",
         categoryLabels[r.category] || "",
         r.structuredDescription,
         r.locationText || "",
@@ -802,7 +1070,39 @@ export default function AuthorityDashboardPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [reports, statusFilter, categoryFilter, searchQuery]);
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "OLDEST") {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      if (sortBy === "HIGHEST_PRIORITY") {
+        if (b.severity !== a.severity) return b.severity - a.severity;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      if (sortBy === "MOST_REPORTED") {
+        const countA = a.cluster?.reportCount ?? 1;
+        const countB = b.cluster?.reportCount ?? 1;
+        if (countB !== countA) return countB - countA;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [
+    reports,
+    statusFilter,
+    priorityFilter,
+    categoryFilter,
+    subcategoryFilter,
+    departmentFilter,
+    dateRangeFilter,
+    customStartDate,
+    customEndDate,
+    locationFilter,
+    assignmentFilter,
+    incidentTypeFilter,
+    searchQuery,
+    sortBy,
+  ]);
 
   const mapCenter = useMemo<[number, number]>(() => {
     const valid = incidents.filter(
@@ -1470,13 +1770,13 @@ export default function AuthorityDashboardPage() {
                 <IndianMonumentWatermark className="hidden sm:block absolute right-4 md:right-10 -bottom-2 w-64 md:w-80 h-44 md:h-52 text-brand-500 opacity-[0.14] pointer-events-none" />
               </section>
 
-              {/* KPI STRIP (4 cards in a row) */}
+              {/* KPI STRIP (5 cards) */}
               {loading ? (
                 <section
                   aria-label="Loading Key Performance Indicators"
-                  className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
                 >
-                  {[1, 2, 3, 4].map((i) => (
+                  {[1, 2, 3, 4, 5].map((i) => (
                     <div
                       key={i}
                       className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4 animate-pulse"
@@ -1492,22 +1792,19 @@ export default function AuthorityDashboardPage() {
               ) : (
               <section
                 aria-label="Key Performance Indicators"
-                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
               >
                 {/* Total Reports */}
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4">
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-medium text-gray-500">Total Reports</p>
-                    <div className="flex items-baseline gap-2.5 mt-1.5">
+                    <div className="flex items-baseline gap-2 mt-1.5">
                       <span className="text-2xl font-bold text-gray-900 tabular-nums">
                         {kpiStats.totalReports.toLocaleString()}
                       </span>
-                      <span className="inline-flex items-center text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        ↑ 12%
-                      </span>
                     </div>
                   </div>
-                  <div className="w-11 h-11 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center shrink-0">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path
                         strokeLinecap="round"
@@ -1520,71 +1817,46 @@ export default function AuthorityDashboardPage() {
                 </div>
 
                 {/* Pending Reports */}
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4">
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium text-gray-500">Pending Reports</p>
-                    <div className="flex items-baseline gap-2.5 mt-1.5">
+                    <p className="text-xs font-medium text-gray-500">Pending</p>
+                    <div className="flex items-baseline gap-2 mt-1.5">
                       <span className="text-2xl font-bold text-gray-900 tabular-nums">
                         {kpiStats.pendingReports.toLocaleString()}
                       </span>
-                      <span className="inline-flex items-center text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        ↑ 8%
-                      </span>
                     </div>
                   </div>
-                  <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                      />
-                    </svg>
+                  <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" />
                   </div>
                 </div>
 
-                {/* High-Priority Incidents */}
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4">
+                {/* In Progress Reports */}
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium text-gray-500">
-                      High-Priority Incidents
-                    </p>
-                    <div className="flex items-baseline gap-2.5 mt-1.5">
+                    <p className="text-xs font-medium text-gray-500">In Progress</p>
+                    <div className="flex items-baseline gap-2 mt-1.5">
                       <span className="text-2xl font-bold text-gray-900 tabular-nums">
-                        {kpiStats.highPriorityIncidents.toLocaleString()}
-                      </span>
-                      <span className="inline-flex items-center text-xs font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-                        ↓ 4%
+                        {kpiStats.inProgressReports.toLocaleString()}
                       </span>
                     </div>
                   </div>
-                  <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                      />
-                    </svg>
+                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Zap className="w-5 h-5" />
                   </div>
                 </div>
 
                 {/* Resolved Issues */}
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4">
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium text-gray-500">Resolved Issues</p>
-                    <div className="flex items-baseline gap-2.5 mt-1.5">
+                    <p className="text-xs font-medium text-gray-500">Resolved</p>
+                    <div className="flex items-baseline gap-2 mt-1.5">
                       <span className="text-2xl font-bold text-gray-900 tabular-nums">
                         {kpiStats.resolvedIssues.toLocaleString()}
                       </span>
-                      <span className="inline-flex items-center text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        ↑ 10%
-                      </span>
                     </div>
                   </div>
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path
                         strokeLinecap="round"
@@ -1593,6 +1865,21 @@ export default function AuthorityDashboardPage() {
                         d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
                       />
                     </svg>
+                  </div>
+                </div>
+
+                {/* High-Priority Incidents */}
+                <div className="bg-white rounded-2xl shadow-card border border-red-100 p-5 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-gray-500">High Priority</p>
+                    <div className="flex items-baseline gap-2 mt-1.5">
+                      <span className="text-2xl font-bold text-red-600 tabular-nums">
+                        {kpiStats.highPriorityIncidents.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
                   </div>
                 </div>
               </section>
@@ -1805,6 +2092,151 @@ export default function AuthorityDashboardPage() {
                 </div>
               </section>
 
+              {/* NEEDS ATTENTION + COMPACT INCIDENT MAP */}
+              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* NEEDS ATTENTION */}
+                <div className="bg-white rounded-2xl shadow-card border border-red-100/80 p-6 flex flex-col">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                        <h2 className="font-heading text-lg font-bold text-gray-900">
+                          Needs Immediate Attention
+                        </h2>
+                      </div>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        High-priority, unassigned, and ageing open reports
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-100">
+                      {needsAttentionReports.length} flagged
+                    </span>
+                  </div>
+
+                  {needsAttentionReports.length === 0 ? (
+                    <div className="flex-1 flex items-center justify-center py-8 text-xs text-gray-400">
+                      No urgent, unassigned, or ageing reports right now.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 flex-1">
+                      {needsAttentionReports.map(({ report: r, reasons }) => {
+                        const sev = getSeverityMeta(r.severity);
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => openIncidentDrawer({ report: r })}
+                            className="w-full text-left p-3 rounded-xl border border-gray-100 hover:border-red-200 bg-cream-50/70 hover:bg-red-50/30 transition-all flex items-start justify-between gap-3 group"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-[11px] font-bold text-gray-800 bg-white border border-orange-100 px-2 py-0.5 rounded-md">
+                                  {r.trackingRef}
+                                </span>
+                                <span className="text-xs font-semibold text-gray-900 group-hover:text-brand-600 transition-colors">
+                                  {categoryLabels[r.category] || r.category}
+                                </span>
+                              </div>
+                              <p className="text-xs text-gray-600 line-clamp-1">
+                                {r.structuredDescription}
+                              </p>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {reasons.map((reason) => (
+                                  <span
+                                    key={reason}
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                      reason === "High Priority"
+                                        ? "bg-red-100 text-red-700"
+                                        : reason === "Unassigned"
+                                        ? "bg-amber-100 text-amber-800"
+                                        : "bg-orange-100 text-orange-800"
+                                    }`}
+                                  >
+                                    {reason}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${sev.badgeClass}`}
+                            >
+                              {sev.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* COMPACT INCIDENT MAP PREVIEW */}
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6 flex flex-col">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div>
+                      <h2 className="font-heading text-lg font-bold text-gray-900">
+                        Compact Incident Map
+                      </h2>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Clustered hotspots sized by community impact
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("map")}
+                      className="text-xs font-semibold text-brand-600 hover:text-brand-700 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-orange-100 transition-colors"
+                    >
+                      Full Map →
+                    </button>
+                  </div>
+
+                  <div className="h-[260px] rounded-xl overflow-hidden border border-orange-100 relative z-0">
+                    <MapContainer
+                      center={mapCenter}
+                      zoom={12}
+                      scrollWheelZoom={false}
+                      className="w-full h-full z-0"
+                    >
+                      <TileLayer
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      />
+                      {incidents.map((inc) => {
+                        const sev = getSeverityMeta(inc.maxSeverity);
+                        const radius = Math.min(22, Math.max(7, 6 + inc.reportCount * 3));
+                        return (
+                          <CircleMarker
+                            key={inc.id}
+                            center={[inc.centroidLat, inc.centroidLng]}
+                            radius={radius}
+                            pathOptions={{
+                              color: sev.hex,
+                              fillColor: sev.hex,
+                              fillOpacity: 0.45,
+                              weight: 2,
+                            }}
+                            eventHandlers={{
+                              click: () => openIncidentDrawer({ incident: inc }),
+                            }}
+                          >
+                            <Popup>
+                              <div className="text-xs space-y-1">
+                                <div className="font-bold">
+                                  {categoryLabels[inc.category] || inc.category}
+                                </div>
+                                <div>
+                                  {inc.reportCount} report{inc.reportCount === 1 ? "" : "s"} •{" "}
+                                  {sev.label}
+                                </div>
+                              </div>
+                            </Popup>
+                          </CircleMarker>
+                        );
+                      })}
+                    </MapContainer>
+                  </div>
+                </div>
+              </section>
+
               {/* RECENT REPORTS TABLE */}
               <section>{renderReportsTable(8)}</section>
             </>
@@ -1821,17 +2253,210 @@ export default function AuthorityDashboardPage() {
                     Citizen Reports Registry
                   </h1>
                   <p className="text-sm text-gray-600 mt-1">
-                    Filter by civic category or resolution status and inspect full
-                    AI-structured briefs.
+                    Filter by status, priority, category, department, date, area, assignment, or incident type.
                   </p>
                 </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-medium text-gray-500">
+                    Showing <strong className="text-gray-900">{filteredReports.length}</strong> of {reports.length}
+                  </span>
+                  {activeFilterChips.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-orange-50 hover:bg-orange-100 text-brand-600 text-xs font-semibold transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Clear All
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact Multi-Filter Toolbar */}
+              <div className="bg-white rounded-2xl border border-orange-100 p-4 shadow-card space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-600">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500" />
+                    Filters &amp; Sorting
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {/* Status */}
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                    aria-label="Filter by status"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Status: All</option>
+                    <option value="RECEIVED">Submitted (New)</option>
+                    <option value="ACKNOWLEDGED">Acknowledged</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="RESOLVED">Resolved</option>
+                  </select>
+
+                  {/* Priority */}
+                  <select
+                    value={priorityFilter}
+                    onChange={(e) => setPriorityFilter(e.target.value as PriorityFilter)}
+                    aria-label="Filter by priority"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Priority: All</option>
+                    <option value="CRITICAL">Critical (5)</option>
+                    <option value="HIGH">High (4)</option>
+                    <option value="MEDIUM">Medium (3)</option>
+                    <option value="LOW">Low (1–2)</option>
+                  </select>
+
+                  {/* Department */}
+                  <select
+                    value={departmentFilter}
+                    onChange={(e) => setDepartmentFilter(e.target.value)}
+                    aria-label="Filter by department"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Department: All</option>
+                    {availableDepartments.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Subcategory */}
+                  <select
+                    value={subcategoryFilter}
+                    onChange={(e) => setSubcategoryFilter(e.target.value)}
+                    aria-label="Filter by subcategory"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Subcategory: All</option>
+                    {availableSubcategories.map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Date Range */}
+                  <select
+                    value={dateRangeFilter}
+                    onChange={(e) => setDateRangeFilter(e.target.value as DateRangeFilter)}
+                    aria-label="Filter by date range"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Date: All Time</option>
+                    <option value="TODAY">Today</option>
+                    <option value="7D">Last 7 Days</option>
+                    <option value="30D">Last 30 Days</option>
+                    <option value="CUSTOM">Custom Range</option>
+                  </select>
+
+                  {/* Assignment */}
+                  <select
+                    value={assignmentFilter}
+                    onChange={(e) => setAssignmentFilter(e.target.value as AssignmentFilter)}
+                    aria-label="Filter by assignment"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Assignment: All</option>
+                    <option value="ASSIGNED">Assigned</option>
+                    <option value="UNASSIGNED">Unassigned</option>
+                  </select>
+
+                  {/* Incident Type */}
+                  <select
+                    value={incidentTypeFilter}
+                    onChange={(e) => setIncidentTypeFilter(e.target.value as IncidentTypeFilter)}
+                    aria-label="Filter by incident type"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="ALL">Type: All Incidents</option>
+                    <option value="CLUSTERED">Clustered Incidents</option>
+                    <option value="INDIVIDUAL">Individual Reports</option>
+                  </select>
+
+                  {/* Sort By */}
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    aria-label="Sort reports"
+                    className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs font-semibold text-gray-800 focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="NEWEST">Sort: Newest First</option>
+                    <option value="OLDEST">Sort: Oldest First</option>
+                    <option value="HIGHEST_PRIORITY">Sort: Highest Priority</option>
+                    <option value="MOST_REPORTED">Sort: Most Reported</option>
+                  </select>
+                </div>
+
+                {/* Location / Area + Custom Date Range */}
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="relative flex-1">
+                    <MapPin className="w-3.5 h-3.5 text-brand-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={locationFilter}
+                      onChange={(e) => setLocationFilter(e.target.value)}
+                      placeholder="Filter by area, ward, or locality..."
+                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs text-gray-800 placeholder:text-gray-400 focus:outline-none focus:border-brand-500"
+                    />
+                  </div>
+
+                  {dateRangeFilter === "CUSTOM" && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        value={customStartDate}
+                        onChange={(e) => setCustomStartDate(e.target.value)}
+                        aria-label="Start date"
+                        className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs text-gray-800 focus:outline-none focus:border-brand-500"
+                      />
+                      <span className="text-xs text-gray-400">to</span>
+                      <input
+                        type="date"
+                        value={customEndDate}
+                        onChange={(e) => setCustomEndDate(e.target.value)}
+                        aria-label="End date"
+                        className="px-3 py-2 rounded-xl bg-cream-50 border border-orange-100 text-xs text-gray-800 focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Active Filter Indicator Chips */}
+                {activeFilterChips.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-orange-50">
+                    <span className="text-[11px] font-semibold text-gray-500 mr-1">
+                      Active:
+                    </span>
+                    {activeFilterChips.map((chip) => (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        onClick={chip.onClear}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-[11px] font-semibold text-brand-700 hover:bg-orange-100 transition-colors"
+                      >
+                        <span>{chip.label}</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Category Filter Pills */}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setCategoryFilter("ALL")}
+                  onClick={() => {
+                    setCategoryFilter("ALL");
+                    setSubcategoryFilter("ALL");
+                  }}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
                     categoryFilter === "ALL"
                       ? "bg-brand-500 text-white border-brand-500 shadow-sm"
@@ -1844,7 +2469,10 @@ export default function AuthorityDashboardPage() {
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setCategoryFilter(key)}
+                    onClick={() => {
+                      setCategoryFilter(key);
+                      setSubcategoryFilter("ALL");
+                    }}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all inline-flex items-center gap-1.5 ${
                       categoryFilter === key
                         ? "bg-brand-500 text-white border-brand-500 shadow-sm"
@@ -2395,38 +3023,99 @@ export default function AuthorityDashboardPage() {
                 </div>
               </div>
 
-              {/* 4. PHOTOS */}
-              {drawerPhotos.length > 0 && (
-                <div>
-                  <h3 className="font-heading text-base font-bold text-gray-900 mb-2.5">
-                    Submitted Evidence Photos ({drawerPhotos.length})
-                  </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {drawerPhotos.map((url, idx) => (
-                      <button
-                        key={`${url}-${idx}`}
-                        type="button"
-                        onClick={() => setLightboxUrl(url)}
-                        className="group relative aspect-video rounded-xl overflow-hidden border border-gray-200 bg-cream-200"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={url}
-                          alt={`Incident evidence ${idx + 1}`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        />
-                      </button>
-                    ))}
+              {/* 4. COLLAPSIBLE: LOCATION & ATTACHED EVIDENCE */}
+              <div className="rounded-2xl border border-gray-200/80 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setDrawerLocationOpen((v) => !v)}
+                  className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-cream-50 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-brand-500" />
+                    <span className="font-heading text-sm font-bold text-gray-900">
+                      Location &amp; Attached Evidence
+                    </span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-gray-600">
+                      {drawerPhotos.length} photo{drawerPhotos.length === 1 ? "" : "s"}
+                    </span>
                   </div>
-                </div>
-              )}
+                  {drawerLocationOpen ? (
+                    <ChevronUp className="w-4 h-4 text-gray-500" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-gray-500" />
+                  )}
+                </button>
 
-              {/* 5. ALL LINKED REPORTS WITH QUOTES & PROFANITY TOGGLE */}
-              <div>
-                <h3 className="font-heading text-base font-bold text-gray-900 mb-2.5">
-                  Linked Citizen Reports ({selectedIncident.reports.length})
-                </h3>
-                <div className="space-y-3">
+                {drawerLocationOpen && (
+                  <div className="px-4 pb-4 pt-1 border-t border-gray-100 space-y-3">
+                    <div className="text-xs text-gray-700 flex items-start gap-2 pt-2">
+                      <MapPin className="w-3.5 h-3.5 text-brand-500 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="font-semibold text-gray-900">
+                          {selectedIncident.reports.find((r) => r.locationText)
+                            ?.locationText ||
+                            selectedIncident.reports.find((r) => r.address)
+                              ?.address ||
+                            "Location pinned on map"}
+                        </p>
+                        <p className="text-[11px] text-gray-500 font-mono">
+                          {selectedIncident.centroidLat.toFixed(5)},{" "}
+                          {selectedIncident.centroidLng.toFixed(5)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {drawerPhotos.length > 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {drawerPhotos.map((url, idx) => (
+                          <button
+                            key={`${url}-${idx}`}
+                            type="button"
+                            onClick={() => setLightboxUrl(url)}
+                            className="group relative aspect-video rounded-xl overflow-hidden border border-gray-200 bg-cream-200"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={url}
+                              alt={`Incident evidence ${idx + 1}`}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-500">
+                        No photographic evidence attached to this incident.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 5. COLLAPSIBLE: ALL LINKED REPORTS WITH QUOTES & PROFANITY TOGGLE */}
+              <div className="rounded-2xl border border-gray-200/80 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setDrawerLinkedOpen((v) => !v)}
+                  className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-cream-50 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-heading text-sm font-bold text-gray-900">
+                      Linked Citizen Reports
+                    </span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-gray-600">
+                      {selectedIncident.reports.length}
+                    </span>
+                  </div>
+                  {drawerLinkedOpen ? (
+                    <ChevronUp className="w-4 h-4 text-gray-500" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-gray-500" />
+                  )}
+                </button>
+
+                {drawerLinkedOpen && (
+                <div className="p-4 pt-2 border-t border-gray-100 space-y-3">
                   {selectedIncident.reports.map((rep) => {
                     const hasProfanity =
                       rep.abusiveLanguage || containsProfanity(rep.originalText);
@@ -2519,13 +3208,34 @@ export default function AuthorityDashboardPage() {
                     );
                   })}
                 </div>
+                )}
               </div>
 
-              {/* 6. TIMELINE OF STATUS UPDATES */}
-              <div>
-                <h3 className="font-heading text-base font-bold text-gray-900 mb-3">
-                  Status Update Timeline
-                </h3>
+              {/* 6. COLLAPSIBLE: TIMELINE OF STATUS UPDATES */}
+              <div className="rounded-2xl border border-gray-200/80 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setDrawerTimelineOpen((v) => !v)}
+                  className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-cream-50 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-brand-500" />
+                    <span className="font-heading text-sm font-bold text-gray-900">
+                      Activity Timeline &amp; Previous Updates
+                    </span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-gray-600">
+                      {drawerTimeline.length}
+                    </span>
+                  </div>
+                  {drawerTimelineOpen ? (
+                    <ChevronUp className="w-4 h-4 text-gray-500" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-gray-500" />
+                  )}
+                </button>
+
+                {drawerTimelineOpen && (
+                <div className="p-4 pt-3 border-t border-gray-100">
                 <div className="space-y-3 pl-2 border-l-2 border-orange-200 ml-2">
                   {drawerTimeline.map((item) => {
                     const meta = STATUS_META[item.status] || STATUS_META.RECEIVED;
@@ -2549,6 +3259,8 @@ export default function AuthorityDashboardPage() {
                     );
                   })}
                 </div>
+                </div>
+                )}
               </div>
             </div>
 

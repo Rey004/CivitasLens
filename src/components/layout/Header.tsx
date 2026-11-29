@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
-import { LogOut, LogIn, User } from "lucide-react";
+import { LogOut, LogIn, User, Settings } from "lucide-react";
 import { CivitasLogo } from "@/components/ui/CivitasLogo";
 import { SignOutConfirmModal } from "@/components/ui/SignOutConfirmModal";
 import {
@@ -15,6 +15,7 @@ import {
 const citizenNavLinks = [
   { href: "/", label: "Home" },
   { href: "/report", label: "Report Issue" },
+  { href: "/my-reports", label: "My Reports" },
   { href: "/track", label: "Track Report" },
 ];
 
@@ -199,6 +200,14 @@ export default function Header() {
                         Citizen Account
                       </span>
                     </div>
+                    <Link
+                      href="/profile"
+                      onClick={() => setShowProfileMenu(false)}
+                      className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-cream-200 transition-colors"
+                    >
+                      <Settings className="w-4 h-4 text-gray-500" />
+                      <span>Profile &amp; Settings</span>
+                    </Link>
                     <button
                       type="button"
                       onClick={() => {

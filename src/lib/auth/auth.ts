@@ -80,3 +80,82 @@ export function logoutUser(): void {
   document.cookie = "civitas_role=; path=/; max-age=0; SameSite=Lax";
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
+
+// ============================================
+// Citizen Profile & Reporting Preferences
+// ============================================
+export type PreferredLanguage = "English" | "Hindi" | "Marathi";
+
+export interface CitizenPreferences {
+  name: string;
+  email: string;
+  phone: string;
+  preferredLanguage: PreferredLanguage;
+  autoDetectLocation: boolean;
+  autoReadBack: boolean;
+}
+
+const PREFS_STORAGE_KEY = "civitas_citizen_prefs";
+const MY_REPORTS_STORAGE_KEY = "civitas_my_reports";
+
+export const DEFAULT_CITIZEN_PREFS: CitizenPreferences = {
+  name: "User",
+  email: "citizen@civitas.in",
+  phone: "+91 98765 43210",
+  preferredLanguage: "English",
+  autoDetectLocation: true,
+  autoReadBack: false,
+};
+
+export function getCitizenPreferences(): CitizenPreferences {
+  if (typeof window === "undefined") return DEFAULT_CITIZEN_PREFS;
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_CITIZEN_PREFS;
+    return { ...DEFAULT_CITIZEN_PREFS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_CITIZEN_PREFS;
+  }
+}
+
+export function saveCitizenPreferences(prefs: CitizenPreferences): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+
+  // Sync updated name/email/initial with active user session
+  const current = getCurrentUser();
+  if (current && current.role === "user") {
+    const trimmedName = prefs.name.trim() || "User";
+    const updatedUser: AuthUser = {
+      ...current,
+      name: trimmedName,
+      email: prefs.email.trim() || current.email,
+      initial: trimmedName.charAt(0).toUpperCase() || "U",
+    };
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  }
+}
+
+export function getMyReportRefs(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(MY_REPORTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function addMyReportRef(trackingRef: string): void {
+  if (typeof window === "undefined" || !trackingRef) return;
+  const existing = getMyReportRefs();
+  if (!existing.includes(trackingRef)) {
+    window.localStorage.setItem(
+      MY_REPORTS_STORAGE_KEY,
+      JSON.stringify([trackingRef, ...existing])
+    );
+  }
+}
