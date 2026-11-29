@@ -2,7 +2,11 @@
 
 > **Speak naturally. Be understood better.**
 
-Civitas Lens is a voice-first, multilingual civic incident reporting assistant built for the **Scaler × Wispr Hackathon**. Citizens speak naturally in English, Hindi, Marathi, or Hinglish—and Civitas Lens turns their raw, emotional speech into a structured, authority-ready civic report **without erasing the citizen's original voice, emotion, or urgency**.
+![Civitas Lens Overview](./public/images/hero-civic.webp)
+
+Civitas Lens is a voice-first, multilingual civic incident reporting assistant built for the **Scaler x Wispr Hackathon**. Citizens speak naturally in English, Hindi, Marathi, or Hinglish—and Civitas Lens transforms their raw, emotional speech into a structured, authority-ready civic report **without erasing the citizen's original voice, emotion, or urgency**.
+
+**Core Principle:** The citizen wants to be heard; the authority needs to act. Every report stores **both** the verbatim citizen utterance (with emotion and urgency preserved as metadata) and the calm, factual authority version.
 
 ---
 
@@ -34,35 +38,111 @@ flowchart TD
 
 ---
 
+## Project Structure
+
+```text
+civitas-2.0/
+├── prisma/
+│   ├── schema.prisma                # SQLite data models: Report, Incident, StatusUpdate
+│   └── seed.ts                      # Seeds 36 Nagpur-area reports across 32 clusters
+├── public/
+│   ├── images/
+│   │   └── hero-civic.webp          # Isometric voice-first civic illustration
+│   └── uploads/                     # Uploaded citizen evidence photos
+├── src/
+│   ├── middleware.ts                # Server-side Edge Middleware for role-based route protection
+│   ├── app/
+│   │   ├── icon.svg                 # Civitas Lens app favicon
+│   │   ├── layout.tsx               # Root layout & typography (Playfair Display + Inter)
+│   │   ├── globals.css              # Design tokens, custom utility classes, Leaflet styles
+│   │   ├── not-found.tsx            # 404 fallback page
+│   │   ├── page.tsx                 # Landing page (Hero, capability strip, How It Works, feed, footer)
+│   │   ├── login/page.tsx           # Split-screen role-aware login page with 1-click demo access
+│   │   ├── report/page.tsx          # Voice/text reporting chat, follow-ups, GPS, photo, preview & TTS
+│   │   ├── track/page.tsx           # Report ID tracker, 5-stage timeline & multilingual status chat
+│   │   ├── dashboard/page.tsx       # Authority Ops Console (KPIs, trend chart, Leaflet map, drawer)
+│   │   └── api/
+│   │       ├── extract/route.ts     # POST: AI extraction + two-layer tone translation
+│   │       ├── followup/route.ts    # POST: Conversational follow-up question generator
+│   │       ├── report/route.ts      # POST/GET: Submit & list reports + trigger geo-clustering
+│   │       ├── status/route.ts      # POST: Natural-language / ref status lookup in citizen language
+│   │       ├── clusters/route.ts    # GET: Fetch clustered Incidents with linked reports
+│   │       ├── incidents/[id]/route.ts # GET/PATCH: Inspect & update incident/report status
+│   │       ├── geocode/route.ts     # GET: Nominatim reverse geocoding with fallback
+│   │       └── upload/route.ts      # POST: Validated image upload to /public/uploads
+│   ├── components/
+│   │   ├── layout/Header.tsx        # Role-aware top navigation & account menu
+│   │   └── ui/
+│   │       ├── CategoryIcon.tsx     # Vector category icons (lucide-react)
+│   │       └── CivitasLogo.tsx      # Minimal Civitas Lens brand emblem & wordmark
+│   └── lib/
+│       ├── ai/
+│       │   ├── llm.ts               # Provider-agnostic generateJson<T> (Gemini + Ollama, retry + fallback)
+│       │   ├── schemas.ts           # Strict Zod schemas & category metadata
+│       │   ├── extract.ts           # Extraction + tone translation prompts & manual-review fallback
+│       │   ├── followup.ts          # 1-question-at-a-time follow-up engine (max 3 questions)
+│       │   ├── status.ts            # Status query parser & DB-grounded response generator
+│       │   └── cluster-summary.ts   # Multi-report incident summary generator
+│       ├── auth/
+│       │   └── auth.ts              # Demo credentials, localStorage + cookie session helpers
+│       ├── db/
+│       │   └── prisma.ts            # Singleton Prisma client
+│       ├── geo/
+│       │   ├── distance.ts          # Haversine distance calculation (meters)
+│       │   ├── cluster.ts           # 150m / 14-day proximity clustering & centroid updates
+│       │   └── geocode.ts           # OpenStreetMap Nominatim reverse geocoder
+│       ├── utils/
+│       │   ├── profanity.ts         # EN/HI/MR/Hinglish profanity detection & UI masking
+│       │   ├── rateLimit.ts         # Sliding-window rate limiter for AI endpoints
+│       │   └── tracking.ts          # CL-YYYY-<CITYCODE>-NNNNN reference generator
+│       └── voice/
+│           └── useSpeechRecognition.ts # Web Speech API hook (en-IN, hi-IN, mr-IN)
+├── tests/
+│   ├── geo-cluster.test.ts          # Unit tests for Haversine distance, 14-day window & profanity masking
+│   └── ai-extract.test.ts           # Integration tests for 10 utterances, follow-ups & 6 tone cases
+├── .env.example                     # Environment variable template
+├── tailwind.config.ts               # Custom brand (#F97316) & cream (#FFFBF5) palette
+└── package.json                     # Scripts & dependencies
+```
+
+---
+
 ## Core Features
 
-1. **Voice-First Multilingual Input (`/report`)**: Browser Web Speech API (`en-IN`, `hi-IN`, `mr-IN`) with continuous interim transcripts, auto-restart, and plain textarea compatibility for OS-level dictation (such as Wispr Flow).
-2. **Two-Layer Tone Translation**:
-   - **Layer 1 (Citizen Voice)**: Stored verbatim; profanity is masked in the UI by default with a "Show Original" toggle.
-   - **Layer 2 (Authority Version)**: Calm, factual, structured English (plus optional Hindi/Marathi) with emotion tags, intensity, urgency reason, `abusiveLanguage`, and `escalationFlag` preserved as metadata.
-3. **Interactive Follow-Up Engine**: Asks one short, voice-answerable question at a time in the citizen's language (prioritising location, issue details, safety risk, duration), stopping once satisfied or after 3 questions.
-4. **GPS + Photo Evidence + Read-Back**: Browser geolocation with Nominatim reverse geocoding, photo uploads under `/public/uploads`, and `speechSynthesis` read-back before explicit confirmation.
-5. **Geo-Temporal Clustering (`/lib/geo/cluster.ts`)**: Automatically groups incoming reports within **150 meters** (Haversine) and **14 days** for compatible categories, updating incident centroids and generating AI cluster summaries.
-6. **Authority Dashboard (`/dashboard`)**: KPI strip, 30-day incident trend chart, Leaflet cluster map, sortable/filterable reports table, and an Incident Detail Drawer with Community Impact Score, "Why It Matters" side-by-side view, and status controls.
-7. **Status Tracking & Chat (`/track`)**: Direct tracking ref lookup (`CL-YYYY-NGP-NNNNN`) with visual timeline + natural-language status chat in English, Hindi, or Marathi backed strictly by database records.
+1. **Voice-First Multilingual Input (`/report`)**
+   - Uses browser Web Speech API (`en-IN`, `hi-IN`, `mr-IN`) with continuous interim transcripts, auto-restart, and a plain textarea compatible with OS-level dictation tools such as **Wispr Flow**.
+2. **Two-Layer Tone Translation**
+   - **Layer 1 (Citizen Voice):** Stored verbatim in the database; profanity is masked in the UI by default (e.g., `s****`) with a **Show original** toggle.
+   - **Layer 2 (Authority Version):** Calm, factual, structured English (plus optional Hindi/Marathi translations) with `emotionTags`, `emotionIntensity`, `urgencyReason`, `abusiveLanguage`, and `escalationFlag` preserved as structured metadata.
+3. **Interactive Follow-Up Engine**
+   - Asks one short, voice-answerable question at a time in the citizen's language (prioritising location, issue details, safety risk, and duration), stopping once satisfied or after 3 questions.
+4. **GPS, Photo Evidence & Audio Read-Back**
+   - Browser geolocation with Nominatim reverse geocoding, image uploads under `/public/uploads`, and `speechSynthesis` read-back before explicit submission confirmation.
+5. **Geo-Temporal Clustering (`/lib/geo/cluster.ts`)**
+   - Automatically groups incoming reports within **150 meters** (Haversine) and **14 days** for compatible categories, updating cluster centroids and generating AI incident summaries.
+6. **Authority Dashboard (`/dashboard`)**
+   - KPI strip, 30-day incident trend chart, interactive Leaflet cluster map, sortable/filterable reports table, and an Incident Detail Drawer with Community Impact Score, **Why It Matters** side-by-side comparison, and status update controls.
+7. **Status Tracking & Multilingual Chat (`/track`)**
+   - Direct tracking reference lookup (`CL-YYYY-NGP-NNNNN`) with a 5-stage progress timeline plus natural-language status chat in English, Hindi, or Marathi backed strictly by database records.
 
 ---
 
 ## Setup Instructions
 
 ### 1. Install Dependencies & Configure Environment
+
 ```bash
 npm install
-cp .env.example .env.local
+cp .env.example .env
 ```
 
-Edit `.env.local` to configure your LLM provider:
+Edit `.env` to configure your LLM provider:
 
 #### Option A: Google Gemini (Recommended)
 ```env
 LLM_PROVIDER=gemini
 GEMINI_API_KEY=your-gemini-api-key-here
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
 #### Option B: Local Ollama
@@ -74,32 +154,43 @@ OLLAMA_MODEL=llama3.1
 *(Optional: set `LLM_FALLBACK_PROVIDER=ollama` or `gemini` for automatic fallback.)*
 
 ### 2. Initialize & Seed Database
+
 ```bash
 npx prisma db push
 npm run db:seed
 ```
-This seeds 36 realistic Nagpur-area reports across 32 clusters (Sitabuldi, Dharampeth, Manish Nagar, Sadar, Civil Lines, etc.) including multilingual, angry/profane, and escalation-flagged cases.
+
+This seeds 36 realistic Nagpur-area reports across 32 clusters (Sitabuldi, Dharampeth, Manish Nagar, Sadar, Civil Lines, etc.), including Hindi, Marathi, Hinglish, English, angry/profane complaints, and an escalation-flagged report.
 
 ### 3. Run the App
+
 ```bash
 npm run dev
 ```
+
 Open `http://localhost:3000` in Chrome or Edge (microphone access requires `localhost` or HTTPS).
 
-### Demo Credentials (Role-Based Access)
-Visit `/login` (or click **Sign In** in the header) to use one of the two hardcoded demo accounts:
+---
+
+## Demo Credentials & Route Protection
+
+Routes are protected both server-side (via `src/middleware.ts` cookies) and client-side. Visit `/login` (or click **Sign In** in the header) to sign in with the hardcoded demo accounts:
 
 | Role | Email / Username | Password | Access |
 | :--- | :--- | :--- | :--- |
-| **Citizen User** | `citizen@civitas.in` | `citizen123` | Home (`/`), Report Issue (`/report`), Track Report (`/track`). Dashboard is hidden. |
-| **Authority Admin** | `admin@civitas.in` | `admin123` | Authority Ops Console (`/dashboard`) only — no citizen nav links shown. |
+| **User (Citizen)** | `citizen@civitas.in` | `citizen123` | Home (`/`), Report Issue (`/report`), Track Report (`/track`). Dashboard is hidden and blocked. |
+| **Admin (Authority)** | `admin@civitas.in` | `admin123` | Authority Ops Console (`/dashboard`) only — no citizen nav links shown. |
 
-### 4. Run Tests & Checks
+---
+
+## Verification & Tests
+
 ```bash
 npx tsc --noEmit
 npm run lint
 npx tsx tests/geo-cluster.test.ts
-# Optional (requires live LLM key / Ollama):
+
+# Optional integration test (requires live GEMINI_API_KEY or running Ollama):
 npx tsx tests/ai-extract.test.ts
 ```
 
@@ -107,20 +198,19 @@ npx tsx tests/ai-extract.test.ts
 
 ## Scripted Demo Path
 
-1. Open `/report` and select **Hindi** (or **English**).
-2. Speak or type an angry Hinglish pothole complaint:
+1. Sign in on `/login` as **User** (`citizen@civitas.in` / `citizen123`).
+2. Open `/report` and select **Hindi** (or **English**).
+3. Speak or type an angry Hinglish pothole complaint:
    > *"Ye saala road ban chuka hai kabaad, Sitabuldi Square ke paas 3 hafte se bada gaddha hai, kisi ka accident ho jayega!"*
-3. Answer any follow-up question from the assistant (or attach a photo / click **Use Current Location**).
-4. Inspect the **Report Preview** on the right—notice the professional description, high-priority badge, and **Confirm →** button.
-5. Click **Confirm →** to receive a tracking reference like `CL-2026-NGP-00037`.
-6. Open `/dashboard` to see the updated Sitabuldi cluster count, Leaflet map marker, and click **View Details** to inspect the **"Why It Matters"** side-by-side original (profanity masked with reveal toggle) vs. professional version.
-7. Open `/track` and ask in Hindi: *"Mere Sitabuldi wale pothole report ka kya hua?"* or paste the tracking ref.
+4. Answer any follow-up question, optionally attach a photo or click **Use Current Location**, and click **Confirm** to receive a tracking reference (e.g., `CL-2026-NGP-00037`).
+5. Open `/track` and ask in Hindi: *"Mere Sitabuldi wale pothole report ka kya hua?"* or paste the tracking ref.
+6. Sign out and sign in as **Admin** (`admin@civitas.in` / `admin123`) to open `/dashboard`, inspect the updated Sitabuldi cluster on the map, and click **View Details** to see the **Why It Matters** side-by-side original (masked with reveal toggle) vs. professional version.
 
 ---
 
 ## Known Limitations
 
-- **Web Speech API**: Works best in Chrome or Edge and requires an active internet connection.
-- **Marathi & Hinglish ASR**: Browser speech recognition accuracy varies for code-mixed Hinglish and regional Marathi accents; users can always edit the transcript or use OS dictation (Wispr Flow).
-- **Small Local Ollama Models**: Smaller quantized models may struggle with strict JSON schema adherence and Marathi output compared to Gemini 2.0 Flash.
-- **Nominatim Rate Limits**: Reverse geocoding uses public OpenStreetMap Nominatim with graceful coordinate fallback if rate-limited or offline.
+- **Web Speech API:** Works best in Chrome or Edge and requires an active internet connection.
+- **Marathi & Hinglish ASR:** Browser speech recognition accuracy varies for code-mixed Hinglish and regional Marathi accents; users can always edit the transcript or use OS dictation (Wispr Flow).
+- **Small Local Ollama Models:** Smaller quantized models may struggle with strict JSON schema adherence and Marathi output compared to Gemini.
+- **Nominatim Rate Limits:** Reverse geocoding uses public OpenStreetMap Nominatim with graceful coordinate fallback if rate-limited or offline.
