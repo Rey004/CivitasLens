@@ -160,7 +160,9 @@ export async function POST(request: NextRequest) {
             structuredDescription: report.structuredDescription,
             severity: report.severity,
             createdAt: report.createdAt,
+            clusterReportCount: report.cluster?.reportCount || 1,
             statusUpdates: report.statusUpdates,
+            photoUrls: JSON.parse(report.photoUrls),
           },
         },
       });

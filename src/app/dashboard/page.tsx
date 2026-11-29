@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { Zap, ShieldAlert, AlertTriangle, Sparkles, LogOut } from "lucide-react";
+import { Zap, ShieldAlert, AlertTriangle, Sparkles, LogOut, Printer } from "lucide-react";
+import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import {
   ComposedChart,
   Line,
@@ -480,6 +481,7 @@ export default function AuthorityDashboardPage() {
     message: string;
   } | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [showPrintReport, setShowPrintReport] = useState(false);
 
   // Settings tab state
   const [maskProfanityDefault, setMaskProfanityDefault] = useState(true);
@@ -687,20 +689,20 @@ export default function AuthorityDashboardPage() {
     const hasLiveReports = reports.length > 0;
     const hasLiveIncidents = incidents.length > 0;
 
-    const totalReports = hasLiveReports ? reports.length : 1248;
+    const totalReports = hasLiveReports ? reports.length : 0;
     const pendingReports = hasLiveReports
       ? reports.filter(
           (r) => r.status === "RECEIVED" || r.status === "ACKNOWLEDGED"
         ).length
-      : 312;
+      : 0;
     const highPriorityIncidents = hasLiveIncidents
       ? incidents.filter((i) => i.maxSeverity >= 4 || i.hasEscalation).length
       : hasLiveReports
       ? reports.filter((r) => r.severity >= 4 || r.escalationFlag).length
-      : 78;
+      : 0;
     const resolvedIssues = hasLiveReports
       ? reports.filter((r) => r.status === "RESOLVED").length
-      : 856;
+      : 0;
 
     return {
       totalReports,
@@ -1333,7 +1335,13 @@ export default function AuthorityDashboardPage() {
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-drawer border border-gray-100 py-2 z-50">
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowNotifications(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-drawer border border-gray-100 py-2 z-50">
                   <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between">
                     <span className="text-xs font-semibold text-gray-900">
                       Priority Alerts
@@ -1381,6 +1389,7 @@ export default function AuthorityDashboardPage() {
                     </div>
                   )}
                 </div>
+                </>
               )}
             </div>
 
@@ -2182,21 +2191,66 @@ export default function AuthorityDashboardPage() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedIncident(null)}
-                className="p-2 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-white transition-colors"
-                aria-label="Close incident drawer"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowPrintReport(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-orange-200 bg-white text-gray-700 hover:border-brand-500 hover:text-brand-600 text-xs font-semibold transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Report</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedIncident(null)}
+                  className="p-2 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-white transition-colors"
+                  aria-label="Close incident drawer"
+                >
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M6 18L18 6M6 6l12 12"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              {showPrintReport && selectedIncident && (
+                <PrintableReportModal
+                  onClose={() => setShowPrintReport(false)}
+                  report={{
+                    trackingRef:
+                      selectedIncident.reports[0]?.trackingRef || selectedIncident.id,
+                    category: selectedIncident.category,
+                    status: selectedIncident.status,
+                    severity: selectedIncident.maxSeverity,
+                    locationText:
+                      selectedIncident.reports.find((r) => r.locationText)?.locationText ||
+                      `${selectedIncident.centroidLat.toFixed(4)}, ${selectedIncident.centroidLng.toFixed(4)}`,
+                    structuredDescription:
+                      selectedIncident.aiSummary ||
+                      selectedIncident.reports[0]?.structuredDescription ||
+                      "Clustered civic incident",
+                    originalText: selectedIncident.reports[0]?.originalText || null,
+                    emotionTags: selectedIncident.reports[0]?.emotionTags || [],
+                    emotionIntensity:
+                      selectedIncident.reports[0]?.emotionIntensity || null,
+                    urgencyReason: selectedIncident.reports[0]?.urgencyReason || null,
+                    safetyRisk: selectedIncident.reports.some((r) => r.safetyRisk),
+                    abusiveLanguage: selectedIncident.reports.some(
+                      (r) => r.abusiveLanguage
+                    ),
+                    escalationFlag: selectedIncident.hasEscalation,
+                    createdAt: selectedIncident.firstReportedAt,
+                    photoUrls: drawerPhotos,
+                    statusUpdates: drawerTimeline,
+                    clusterReportCount: selectedIncident.reportCount,
+                  }}
+                />
+              )}
             </div>
 
             {/* Drawer Scrollable Content */}

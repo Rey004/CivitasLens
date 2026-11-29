@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { GlobalPageLoader } from "@/components/ui/GlobalPageLoader";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,8 +14,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-cream-100 font-body">
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen bg-cream-100 font-body" suppressHydrationWarning>
+        <GlobalPageLoader />
         {children}
       </body>
     </html>

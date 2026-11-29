@@ -53,14 +53,15 @@ civitas-2.0/
 │   ├── middleware.ts                # Server-side Edge Middleware for role-based route protection
 │   ├── app/
 │   │   ├── icon.svg                 # Civitas Lens app favicon
-│   │   ├── layout.tsx               # Root layout & typography (Playfair Display + Inter)
-│   │   ├── globals.css              # Design tokens, custom utility classes, Leaflet styles
+│   │   ├── layout.tsx               # Root layout, typography & GlobalPageLoader
+│   │   ├── loading.tsx              # Route-level suspense fallback with VoiceLoader
+│   │   ├── globals.css              # Design tokens, animations & 1-page @media print rules
 │   │   ├── not-found.tsx            # 404 fallback page
-│   │   ├── page.tsx                 # Landing page (Hero, capability strip, How It Works, feed, footer)
+│   │   ├── page.tsx                 # Landing page (Hero, auto-advancing How It Works, bento feed, footer)
 │   │   ├── login/page.tsx           # Split-screen role-aware login page with 1-click demo access
-│   │   ├── report/page.tsx          # Voice/text reporting chat, follow-ups, GPS, photo, preview & TTS
-│   │   ├── track/page.tsx           # Report ID tracker, 5-stage timeline & multilingual status chat
-│   │   ├── dashboard/page.tsx       # Authority Ops Console (KPIs, trend chart, Leaflet map, drawer)
+│   │   ├── report/page.tsx          # Voice/text reporting chat, follow-ups, GPS, photo, preview, TTS & print
+│   │   ├── track/page.tsx           # Report ID tracker, 5-stage timeline, status chat & print
+│   │   ├── dashboard/page.tsx       # Authority Ops Console (KPIs, trend chart, Leaflet map, drawer & print)
 │   │   └── api/
 │   │       ├── extract/route.ts     # POST: AI extraction + two-layer tone translation
 │   │       ├── followup/route.ts    # POST: Conversational follow-up question generator
@@ -74,7 +75,11 @@ civitas-2.0/
 │   │   ├── layout/Header.tsx        # Role-aware top navigation & account menu
 │   │   └── ui/
 │   │       ├── CategoryIcon.tsx     # Vector category icons (lucide-react)
-│   │       └── CivitasLogo.tsx      # Minimal Civitas Lens brand emblem & wordmark
+│   │       ├── CivicWatermark.tsx   # Distinct subtle SVG decors for /report and /track
+│   │       ├── CivitasLogo.tsx      # Minimal Civitas Lens brand emblem & wordmark
+│   │       ├── GlobalPageLoader.tsx # Smooth full-screen voice-wave transition loader
+│   │       ├── PrintableReport.tsx  # Direct 1-page A4 print / PDF official report generator
+│   │       └── VoiceLoader.tsx      # Animated 5-bar voice visualizer loader
 │   └── lib/
 │       ├── ai/
 │       │   ├── llm.ts               # Provider-agnostic generateJson<T> (Gemini + Ollama, retry + fallback)
@@ -124,6 +129,8 @@ civitas-2.0/
    - KPI strip, 30-day incident trend chart, interactive Leaflet cluster map, sortable/filterable reports table, and an Incident Detail Drawer with Community Impact Score, **Why It Matters** side-by-side comparison, and status update controls.
 7. **Status Tracking & Multilingual Chat (`/track`)**
    - Direct tracking reference lookup (`CL-YYYY-NGP-NNNNN`) with a 5-stage progress timeline plus natural-language status chat in English, Hindi, or Marathi backed strictly by database records.
+8. **1-Page Official Print / PDF Report (`/report`, `/track`, `/dashboard`)**
+   - Clicking **Print Report** on the submission confirmation screen, tracked report view, or admin incident drawer opens the browser print dialog directly with a single-page A4 formatted report (header, metadata grid, authority summary, citizen voice & urgency signal, timeline, and uploaded evidence photos).
 
 ---
 

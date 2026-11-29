@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useRef, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Users } from "lucide-react";
+import { Users, Printer } from "lucide-react";
 import Header from "@/components/layout/Header";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { CivicWatermark } from "@/components/ui/CivicWatermark";
+import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import { categoryLabels } from "@/lib/ai/schemas";
 import { useSpeechRecognition } from "@/lib/voice/useSpeechRecognition";
 import { getCurrentUser } from "@/lib/auth/auth";
@@ -224,6 +226,7 @@ export default function TrackReportPage() {
   const [statusUpdates, setStatusUpdates] = useState<StatusUpdateItem[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchMatches, setSearchMatches] = useState<MatchOption[]>([]);
+  const [showPrintReport, setShowPrintReport] = useState(false);
 
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
@@ -510,41 +513,7 @@ export default function TrackReportPage() {
       <Header />
 
       <main className="relative flex-1 overflow-hidden">
-        {/* Indian monument watermark background (top right, light beige) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute -top-4 right-0 w-[340px] sm:w-[460px] lg:w-[540px] h-[420px] opacity-[0.14] text-[#C8A986] z-0"
-        >
-          <svg
-            viewBox="0 0 420 460"
-            fill="currentColor"
-            className="w-full h-full"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            {/* Monument crown / dome */}
-            <path d="M180 28 C180 18 194 12 210 12 C226 12 240 18 240 28 L250 42 L170 42 Z" />
-            <rect x="206" y="2" width="8" height="14" rx="4" />
-            {/* Upper cornice */}
-            <rect x="112" y="46" width="196" height="16" rx="2" />
-            <rect x="96" y="64" width="228" height="12" rx="2" />
-            {/* Inscribed frieze band */}
-            <rect x="108" y="80" width="204" height="30" rx="2" opacity="0.85" />
-            {/* Main piers & grand central arch */}
-            <path
-              fillRule="evenodd"
-              clipRule="evenodd"
-              d="M84 116 H336 V392 H268 V246 C268 206 242 180 210 180 C178 180 152 206 152 246 V392 H84 V116 Z M108 156 H132 V210 H108 V156 Z M288 156 H312 V210 H288 V156 Z M108 248 H132 V318 H108 V248 Z M288 248 H312 V318 H288 V248 Z"
-            />
-            {/* Side chhatri / pavilions */}
-            <path d="M40 198 C40 185 52 178 62 178 C72 178 84 185 84 198 H40 Z" />
-            <rect x="44" y="204" width="36" height="188" rx="2" opacity="0.7" />
-            <path d="M336 198 C336 185 348 178 358 178 C368 178 380 185 380 198 H336 Z" />
-            <rect x="340" y="204" width="36" height="188" rx="2" opacity="0.7" />
-            {/* Stepped plinth */}
-            <rect x="24" y="396" width="372" height="14" rx="2" />
-            <rect x="10" y="414" width="400" height="18" rx="3" opacity="0.75" />
-          </svg>
-        </div>
+        <CivicWatermark variant="track" />
 
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
           {/* Heading & Subtitle */}
@@ -710,14 +679,43 @@ export default function TrackReportPage() {
                       <h2 className="font-heading text-2xl sm:text-3xl font-bold text-gray-900 leading-snug">
                         {getReportTitle(report)}
                       </h2>
-                      {statusBadge && (
-                        <span
-                          className={`inline-flex items-center px-3.5 py-1 rounded-full text-xs sm:text-sm font-semibold border ${statusBadge.className} shrink-0`}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {statusBadge && (
+                          <span
+                            className={`inline-flex items-center px-3.5 py-1 rounded-full text-xs sm:text-sm font-semibold border ${statusBadge.className}`}
+                          >
+                            {statusBadge.label}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowPrintReport(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:border-brand-400 hover:text-brand-600 text-xs font-semibold transition-colors"
                         >
-                          {statusBadge.label}
-                        </span>
-                      )}
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Print Report</span>
+                        </button>
+                      </div>
                     </div>
+
+                    {showPrintReport && (
+                      <PrintableReportModal
+                        onClose={() => setShowPrintReport(false)}
+                        report={{
+                          trackingRef: report.trackingRef,
+                          category: report.category,
+                          subcategory: report.subcategory ?? null,
+                          status: report.status,
+                          severity: report.severity ?? 3,
+                          locationText: report.locationText,
+                          structuredDescription: report.structuredDescription,
+                          createdAt: report.createdAt,
+                          photoUrls: report.photoUrls ?? [],
+                          statusUpdates: report.statusUpdates,
+                          clusterReportCount: report.clusterReportCount,
+                        }}
+                      />
+                    )}
 
                     {/* Tracking ref, Location, Category badge, Date */}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">

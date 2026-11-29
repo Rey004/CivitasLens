@@ -12,9 +12,13 @@ import {
   AlertTriangle,
   Volume2,
   ArrowUp,
+  Printer,
 } from "lucide-react";
 import Header from "@/components/layout/Header";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { VoiceLoader } from "@/components/ui/VoiceLoader";
+import { CivicWatermark } from "@/components/ui/CivicWatermark";
+import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import { useSpeechRecognition } from "@/lib/voice/useSpeechRecognition";
 import { getCurrentUser } from "@/lib/auth/auth";
 import {
@@ -135,6 +139,7 @@ export default function ReportIssuePage() {
   const [isSpeakingTTS, setIsSpeakingTTS] = useState(false);
   const [trackingRef, setTrackingRef] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [showPrintReport, setShowPrintReport] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
   // Edit form draft state
@@ -646,17 +651,8 @@ export default function ReportIssuePage() {
     <div className="min-h-screen bg-cream-100 flex flex-col">
       <Header />
 
-      <main className="relative flex-1 bg-watermark">
-        {/* Decorative Indian monument silhouette watermark in top-right */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute top-0 right-0 w-72 sm:w-96 h-72 sm:h-96 opacity-[0.07] text-brand-700"
-        >
-          <svg viewBox="0 0 320 320" fill="currentColor" className="w-full h-full">
-            {/* India Gate / Monument Arch Silhouette */}
-            <path d="M50 290 L270 290 L270 272 L255 272 L255 140 L235 120 L235 95 L220 95 L220 75 L100 75 L100 95 L85 95 L85 120 L65 140 L65 272 L50 272 Z M115 272 L115 175 C115 145 205 145 205 175 L205 272 Z M110 55 L210 55 L195 38 L125 38 Z M142 32 L178 32 L160 14 Z" />
-          </svg>
-        </div>
+      <main className="relative flex-1 overflow-hidden">
+        <CivicWatermark variant="report" />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {/* Back to Home */}
@@ -751,10 +747,31 @@ export default function ReportIssuePage() {
                     </p>
                   )}
                   <p className="text-gray-700">{reportData.structuredDescription}</p>
+                  {photos.length > 0 && (
+                    <div className="pt-2 flex flex-wrap gap-2">
+                      {photos.map((url, idx) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={`${url}-${idx}`}
+                          src={url}
+                          alt={`Submitted evidence ${idx + 1}`}
+                          className="w-24 h-20 object-cover rounded-lg border border-gray-200"
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPrintReport(true)}
+                  className="btn-secondary w-full sm:w-auto border-brand-200 text-brand-700 hover:bg-brand-50"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Report</span>
+                </button>
                 <Link href={`/track?ref=${encodeURIComponent(trackingRef)}`} className="btn-primary w-full sm:w-auto">
                   <span>Track Your Report</span>
                   <span>→</span>
@@ -763,6 +780,31 @@ export default function ReportIssuePage() {
                   Report Another Issue
                 </button>
               </div>
+
+              {showPrintReport && reportData && (
+                <PrintableReportModal
+                  onClose={() => setShowPrintReport(false)}
+                  report={{
+                    trackingRef,
+                    category: reportData.category || "other",
+                    subcategory: reportData.subcategory ?? null,
+                    status: "RECEIVED",
+                    severity: reportData.severity ?? 3,
+                    locationText: reportData.locationText || location?.address || null,
+                    durationText: reportData.durationText ?? null,
+                    structuredDescription:
+                      reportData.structuredDescription || originalTexts.join("\n"),
+                    originalText: originalTexts.join("\n"),
+                    emotionTags: reportData.emotionTags ?? [],
+                    emotionIntensity: reportData.emotionIntensity ?? null,
+                    urgencyReason: reportData.urgencyReason ?? null,
+                    safetyRisk: reportData.safetyRisk ?? false,
+                    abusiveLanguage: reportData.abusiveLanguage ?? false,
+                    escalationFlag: reportData.escalationFlag ?? false,
+                    photoUrls: photos,
+                  }}
+                />
+              )}
             </div>
           ) : (
             /* TWO-COLUMN DESKTOP LAYOUT */
@@ -844,17 +886,9 @@ export default function ReportIssuePage() {
                         <span className="animate-pulse text-xs font-bold">AI</span>
                       </div>
                       <div className="chat-bubble-ai bg-white px-4 py-3 rounded-2xl rounded-bl-sm shadow-sm border border-gray-100">
-                        <div className="flex items-center gap-1.5 py-1">
-                          <span className="w-2 h-2 rounded-full bg-brand-400 animate-bounce" />
-                          <span
-                            className="w-2 h-2 rounded-full bg-brand-500 animate-bounce"
-                            style={{ animationDelay: "0.15s" }}
-                          />
-                          <span
-                            className="w-2 h-2 rounded-full bg-brand-600 animate-bounce"
-                            style={{ animationDelay: "0.3s" }}
-                          />
-                          <span className="ml-2 text-xs text-gray-500">Understanding your report...</span>
+                        <div className="flex items-center gap-3 py-0.5">
+                          <VoiceLoader size="sm" />
+                          <span className="text-xs text-gray-500">Understanding your report...</span>
                         </div>
                       </div>
                     </div>
