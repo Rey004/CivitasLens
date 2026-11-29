@@ -17,6 +17,13 @@ import {
   Users,
   CheckCircle2,
   Quote,
+  Check,
+  X,
+  TrendingUp,
+  Radio,
+  MessageSquare,
+  Printer,
+  Building2,
 } from "lucide-react";
 import Header from "@/components/layout/Header";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
@@ -154,6 +161,8 @@ export default function HomePage() {
   const [activeStep, setActiveStep] = useState<number>(1);
   const [isStagePaused, setIsStagePaused] = useState<boolean>(false);
   const [reportFilter, setReportFilter] = useState<string>("all");
+  const [impactLevel, setImpactLevel] = useState<1 | 2 | 3>(1);
+  const [isImpactPaused, setIsImpactPaused] = useState<boolean>(false);
 
   // Auto-advance How It Works steps every 4 seconds unless hovered
   useEffect(() => {
@@ -163,6 +172,18 @@ export default function HomePage() {
     }, 4000);
     return () => clearInterval(timer);
   }, [isStagePaused]);
+
+  // Auto-advance The Ripple Effect impact levels every 2.8 seconds
+  useEffect(() => {
+    if (isImpactPaused) {
+      const resume = setTimeout(() => setIsImpactPaused(false), 6000);
+      return () => clearTimeout(resume);
+    }
+    const timer = setInterval(() => {
+      setImpactLevel((prev) => (prev >= 3 ? 1 : ((prev + 1) as 1 | 2 | 3)));
+    }, 2800);
+    return () => clearInterval(timer);
+  }, [isImpactPaused]);
 
   const visibleReports =
     reportFilter === "all"
@@ -174,7 +195,7 @@ export default function HomePage() {
       <Header />
       <main className="min-h-screen bg-cream-100 bg-watermark relative overflow-x-hidden">
         {/* Hero Section */}
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-14 sm:pb-20 lg:pt-18 lg:pb-22">
+        <section id="hero" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-14 sm:pb-20 lg:pt-18 lg:pb-22">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Column: Copy, CTAs, Social Proof */}
             <div className="lg:col-span-6 space-y-6 sm:space-y-7">
@@ -240,38 +261,38 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Capability Highlights Strip */}
-        <section className="relative z-10 border-y border-orange-100/90 bg-white/70 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 sm:grid-cols-3 gap-6">
+        {/* Capability Highlights Strip (Dark Editorial Band) */}
+        <section className="relative z-10 border-y border-gray-800 bg-gray-950 text-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-1 sm:grid-cols-3 gap-6">
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
                 <AudioWaveform className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-gray-900">Emotion Preserved</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm font-semibold text-white">Emotion Preserved</p>
+                <p className="text-xs text-gray-400">
                   Urgency kept as metadata, never silenced
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
                 <Layers className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-gray-900">150m Smart Clustering</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm font-semibold text-white">150m Smart Clustering</p>
+                <p className="text-xs text-gray-400">
                   Duplicate neighbourhood reports auto-merge
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
                 <Globe className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-gray-900">Code-Mixed Ready</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm font-semibold text-white">Code-Mixed Ready</p>
+                <p className="text-xs text-gray-400">
                   Hinglish, Marathi, Hindi &amp; English
                 </p>
               </div>
@@ -282,7 +303,7 @@ export default function HomePage() {
         {/* ====================================================== */}
         {/* HOW IT WORKS — Awwwards-Style Interactive Split Stage  */}
         {/* ====================================================== */}
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
+        <section id="process" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
           {/* Editorial Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-10 border-b border-orange-200/70">
             <div className="space-y-3 max-w-2xl">
@@ -555,7 +576,7 @@ export default function HomePage() {
         {/* ====================================================== */}
         {/* RECENT COMMUNITY REPORTS — Editorial Bento Grid        */}
         {/* ====================================================== */}
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+        <section id="pulse" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
           {/* Editorial Header + Minimal Filter Tabs */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-orange-200/70 mb-10">
             <div className="space-y-3">
@@ -766,6 +787,335 @@ export default function HomePage() {
                 </Link>
               );
             })}
+          </div>
+        </section>
+
+        {/* ============================================================== */}
+        {/* 03 / WHY CIVITAS LENS — Full-Width Dark Comparison Table       */}
+        {/* ============================================================== */}
+        <section id="compare" className="relative z-10 w-full bg-gray-950 text-white py-20 sm:py-24 border-y border-gray-800 overflow-hidden">
+          {/* Subtle Corner Glows */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-brand-500/15 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl"
+          />
+
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-white/10 mb-12">
+              <div className="space-y-3 max-w-2xl">
+                <span className="text-xs font-mono font-semibold uppercase tracking-[0.2em] text-brand-400">
+                  03 / Why Civitas Lens
+                </span>
+                <h2 className="font-heading text-4xl sm:text-5xl font-bold tracking-tight text-white leading-[1.08]">
+                  Built for voices,{" "}
+                  <span className="italic font-normal text-brand-400">
+                    not just forms.
+                  </span>
+                </h2>
+              </div>
+              <p className="font-body text-sm sm:text-base text-gray-400 max-w-sm leading-relaxed">
+                A direct capability comparison between Civitas Lens and
+                traditional government grievance portals.
+              </p>
+            </div>
+
+            {/* Clean Bordered 2-Column Comparison Table */}
+            <div className="rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-sm overflow-hidden shadow-2xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[560px]">
+                  <thead>
+                    <tr className="border-b border-white/10">
+                      <th className="py-5 px-6 text-xs font-mono uppercase tracking-wider text-gray-400 w-1/2">
+                        Platform Capability
+                      </th>
+                      <th className="py-5 px-6 text-center bg-brand-500/[0.09] border-x border-brand-500/30 w-1/4">
+                        <div className="inline-flex flex-col items-center gap-1.5">
+                          <CivitasLogo showText={false} size="sm" />
+                          <span className="text-xs font-bold text-white tracking-tight">
+                            Civitas Lens
+                          </span>
+                        </div>
+                      </th>
+                      <th className="py-5 px-6 text-center w-1/4">
+                        <div className="inline-flex flex-col items-center gap-1.5">
+                          <span className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-gray-300">
+                            <Building2 className="w-4 h-4" />
+                          </span>
+                          <span className="text-xs font-semibold text-gray-300">
+                            Gov Portals
+                          </span>
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10 text-sm">
+                    {[
+                      {
+                        label: "Voice-first reporting (no long forms)",
+                        icon: Mic,
+                        civitas: true,
+                        gov: false,
+                      },
+                      {
+                        label: "Multilingual (EN, HI, MR & Hinglish)",
+                        icon: Globe,
+                        civitas: true,
+                        gov: false,
+                      },
+                      {
+                        label: "Preserves emotion & urgency as priority signal",
+                        icon: AudioWaveform,
+                        civitas: true,
+                        gov: false,
+                      },
+                      {
+                        label: "150m geo-clustering & AI incident summaries",
+                        icon: Layers,
+                        civitas: true,
+                        gov: false,
+                      },
+                      {
+                        label: "Photo evidence & GPS pin attachment",
+                        icon: MapPin,
+                        civitas: true,
+                        gov: true,
+                      },
+                      {
+                        label: "Conversational AI status tracking",
+                        icon: MessageSquare,
+                        civitas: true,
+                        gov: false,
+                      },
+                      {
+                        label: "1-click printable official A4 report",
+                        icon: Printer,
+                        civitas: true,
+                        gov: true,
+                      },
+                    ].map((row) => {
+                      const Icon = row.icon;
+                      return (
+                        <tr
+                          key={row.label}
+                          className="hover:bg-white/[0.02] transition-colors"
+                        >
+                          <td className="py-4 px-6">
+                            <div className="flex items-center gap-3">
+                              <Icon className="w-4 h-4 text-brand-400 shrink-0" />
+                              <span className="text-xs sm:text-sm font-medium text-gray-200">
+                                {row.label}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-4 px-6 text-center bg-brand-500/[0.09] border-x border-brand-500/30">
+                            <span className="inline-flex w-6 h-6 rounded-full bg-emerald-500 text-white items-center justify-center shadow-sm">
+                              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </span>
+                          </td>
+                          <td className="py-4 px-6 text-center">
+                            {row.gov ? (
+                              <span className="inline-flex w-6 h-6 rounded-full bg-emerald-500/90 text-white items-center justify-center">
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                              </span>
+                            ) : (
+                              <span className="inline-flex w-6 h-6 rounded-full border border-gray-700 text-gray-500 items-center justify-center">
+                                <X className="w-3 h-3" />
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ====================================================== */}
+        {/* 04 / THE RIPPLE EFFECT — Interactive Impact Simulator  */}
+        {/* ====================================================== */}
+        <section id="impact" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+          <div className="rounded-[2.25rem] bg-gradient-to-br from-cream-200 via-white to-orange-50/80 border border-orange-200/80 p-7 sm:p-12 shadow-card overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              {/* Left: Auto-Animated Ripple Ring Visual */}
+              <div className="lg:col-span-5 flex flex-col items-center justify-center py-6">
+                <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center">
+                  {/* Continuous Expanding Radar Pulse */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-4 rounded-full border border-brand-400/50 animate-ping"
+                    style={{ animationDuration: "2.8s" }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-12 rounded-full border border-brand-500/40 animate-ping"
+                    style={{ animationDuration: "2.8s", animationDelay: "0.9s" }}
+                  />
+
+                  {/* Outer Ring (Active at Level 3) */}
+                  <div
+                    className={`absolute inset-0 rounded-full border-2 border-dashed transition-all duration-700 ${
+                      impactLevel === 3
+                        ? "border-brand-500/75 bg-brand-500/5 scale-100 opacity-100"
+                        : "border-orange-200/60 scale-90 opacity-40"
+                    }`}
+                  />
+                  {/* Middle Ring (Active at Level 2+) */}
+                  <div
+                    className={`absolute inset-7 rounded-full border-2 transition-all duration-700 ${
+                      impactLevel >= 2
+                        ? "border-brand-500/85 bg-brand-500/10 scale-100 opacity-100"
+                        : "border-orange-200/60 scale-90 opacity-45"
+                    }`}
+                  />
+                  {/* Inner Core (Always Active) */}
+                  <div
+                    key={impactLevel}
+                    className="relative z-10 w-32 h-32 rounded-full bg-gray-950 text-white shadow-2xl border-4 border-brand-500 flex flex-col items-center justify-center text-center p-3 animate-fade-slide"
+                  >
+                    <Radio className="w-5 h-5 text-brand-400 mb-1 animate-pulse" />
+                    <span className="font-heading text-2xl font-bold leading-none">
+                      {impactLevel === 1 ? "1" : impactLevel === 2 ? "3" : "7+"}
+                    </span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-gray-300 mt-1">
+                      {impactLevel === 1
+                        ? "Voice"
+                        : impactLevel === 2
+                        ? "Neighbours"
+                        : "Cluster"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Interactive Level Selector */}
+                <div className="mt-4 inline-flex items-center gap-1.5 p-1.5 rounded-full bg-white border border-orange-200 shadow-sm">
+                  {[
+                    { lvl: 1 as const, label: "1 Report" },
+                    { lvl: 2 as const, label: "3 Neighbours" },
+                    { lvl: 3 as const, label: "7+ Cluster" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.lvl}
+                      type="button"
+                      onClick={() => {
+                        setImpactLevel(opt.lvl);
+                        setIsImpactPaused(true);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                        impactLevel === opt.lvl
+                          ? "bg-brand-500 text-white shadow-sm"
+                          : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right: Impact Breakdown */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="space-y-2.5">
+                  <span className="text-xs font-mono font-semibold uppercase tracking-[0.2em] text-brand-600">
+                    04 / The Ripple Effect
+                  </span>
+                  <h2 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 leading-[1.1]">
+                    One report.{" "}
+                    <span className="italic font-normal text-brand-500">
+                      Exponential impact.
+                    </span>
+                  </h2>
+                  <p className="text-sm sm:text-base text-gray-600 leading-relaxed max-w-xl">
+                    Every voice note doesn&apos;t just sit in a queue—it strengthens the
+                    signal for your entire street.
+                  </p>
+                </div>
+
+                {/* 3 Impact Tiers */}
+                <div className="space-y-3">
+                  {[
+                    {
+                      lvl: 1 as const,
+                      title: "Individual Signal Logged",
+                      badge: "Structured in 5s",
+                      desc: "Your voice is transcribed, tone-translated into an official brief, and assigned a verifiable tracking ID.",
+                    },
+                    {
+                      lvl: 2 as const,
+                      title: "150m Proximity Cluster Formed",
+                      badge: "3x Priority Multiplier",
+                      desc: "When neighbours report nearby, Civitas Lens merges them into a single Incident and raises its Community Impact Score.",
+                    },
+                    {
+                      lvl: 3 as const,
+                      title: "Ward-Level Priority Escalation",
+                      badge: "Rapid Dispatch",
+                      desc: "AI summarizes collective safety risks across all voices, surfacing the cluster at the top of the Authority Ops Console.",
+                    },
+                  ].map((tier) => {
+                    const active = impactLevel === tier.lvl;
+                    return (
+                      <button
+                        key={tier.lvl}
+                        type="button"
+                        onClick={() => {
+                          setImpactLevel(tier.lvl);
+                          setIsImpactPaused(true);
+                        }}
+                        className={`w-full text-left rounded-2xl p-4 border transition-all duration-300 flex items-start gap-3.5 ${
+                          active
+                            ? "bg-white border-brand-400 shadow-card-hover ring-2 ring-brand-500/15"
+                            : "bg-white/60 border-orange-100 hover:bg-white"
+                        }`}
+                      >
+                        <span
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                            active
+                              ? "bg-brand-500 text-white"
+                              : "bg-cream-200 text-brand-600"
+                          }`}
+                        >
+                          <TrendingUp className="w-4 h-4" />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-bold text-gray-900">
+                              {tier.title}
+                            </p>
+                            <span
+                              className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                active
+                                  ? "bg-brand-50 text-brand-700 border border-brand-200"
+                                  : "bg-gray-100 text-gray-600"
+                              }`}
+                            >
+                              {tier.badge}
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                            {tier.desc}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-1">
+                  <Link href="/report" className="btn-primary text-sm">
+                    <Mic className="w-4 h-4" />
+                    <span>Start Your Impact</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { LogOut, LogIn, User } from "lucide-react";
 import { CivitasLogo } from "@/components/ui/CivitasLogo";
+import { SignOutConfirmModal } from "@/components/ui/SignOutConfirmModal";
 import {
   getCurrentUser,
   logoutUser,
@@ -17,12 +18,78 @@ const citizenNavLinks = [
   { href: "/track", label: "Track Report" },
 ];
 
+const AUDIO_PILL_HEIGHTS = [
+  38, 62, 85, 48, 100, 72, 42, 90, 60, 96, 50, 80, 44, 68,
+  54, 88, 40, 92, 64, 76, 46, 98, 58, 82, 36, 70, 52, 64,
+];
+
+function ScrollAudioPill({
+  progress,
+  wide = false,
+}: {
+  progress: number;
+  wide?: boolean;
+}) {
+  return (
+    <div
+      className={`inline-flex items-center justify-between gap-[3.5px] px-5 py-2 rounded-full bg-cream-100 border border-gray-200/80 shadow-sm h-9 ${
+        wide ? "w-64" : "w-48"
+      }`}
+      title={`Scroll progress: ${progress}%`}
+      aria-label={`Page scroll progress ${progress}%`}
+    >
+      {AUDIO_PILL_HEIGHTS.map((height, idx) => {
+        const threshold = ((idx + 1) / AUDIO_PILL_HEIGHTS.length) * 100;
+        const isFilled = progress >= threshold - 2.5;
+        const isLeading =
+          progress > 0 && Math.abs(progress - threshold) <= 5;
+
+        return (
+          <span
+            key={idx}
+            className={`w-[2.5px] rounded-full transition-all duration-300 ease-out ${
+              isLeading
+                ? "bg-brand-600 scale-y-110 animate-pulse"
+                : isFilled
+                ? "bg-brand-500"
+                : "bg-gray-300"
+            }`}
+            style={{
+              height: `${isFilled ? Math.max(40, height) : Math.max(32, Math.round(height * 0.72))}%`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY || doc.scrollTop;
+      const scrollHeight = doc.scrollHeight - doc.clientHeight;
+      if (scrollHeight > 0) {
+        setScrollProgress(
+          Math.min(100, Math.max(0, Math.round((scrollTop / scrollHeight) * 100)))
+        );
+      } else {
+        setScrollProgress(0);
+      }
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [pathname]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -59,8 +126,9 @@ export default function Header() {
   const isLogin = pathname?.startsWith("/login");
   if (isDashboard || isLogin) return null;
 
-  const handleLogout = () => {
+  const handleConfirmLogout = () => {
     logoutUser();
+    setShowSignOutConfirm(false);
     setShowProfileMenu(false);
     router.push("/login");
   };
@@ -74,8 +142,8 @@ export default function Header() {
             <CivitasLogo size="md" />
           </Link>
 
-          {/* Citizen Nav (only shown when signed in as user) */}
-          {user?.role === "user" && (
+          {/* Center: Citizen Nav when signed in as user, OR Audio Scroll Pill when signed out */}
+          {user?.role === "user" ? (
             <nav className="hidden md:flex items-center gap-8">
               {citizenNavLinks.map((link) => (
                 <Link
@@ -91,10 +159,20 @@ export default function Header() {
                 </Link>
               ))}
             </nav>
+          ) : (
+            <div className="hidden sm:flex items-center justify-center">
+              <ScrollAudioPill progress={scrollProgress} wide />
+            </div>
           )}
 
-          {/* Right side: Profile or Sign In */}
+          {/* Right side: Audio Pill beside profile icon (if signed in) + Profile or Sign In */}
           <div className="flex items-center gap-3">
+            {user?.role === "user" && (
+              <div className="hidden sm:flex items-center">
+                <ScrollAudioPill progress={scrollProgress} />
+              </div>
+            )}
+
             {user ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -123,7 +201,10 @@ export default function Header() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleLogout}
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowSignOutConfirm(true);
+                      }}
                       className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
                     >
                       <LogOut className="w-4 h-4" />
@@ -144,6 +225,12 @@ export default function Header() {
           </div>
         </div>
       </div>
+
+      <SignOutConfirmModal
+        open={showSignOutConfirm}
+        onConfirm={handleConfirmLogout}
+        onCancel={() => setShowSignOutConfirm(false)}
+      />
     </header>
   );
 }

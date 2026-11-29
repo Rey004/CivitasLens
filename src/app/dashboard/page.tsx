@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Zap, ShieldAlert, AlertTriangle, Sparkles, LogOut, Printer } from "lucide-react";
 import { PrintableReportModal } from "@/components/ui/PrintableReport";
+import { SignOutConfirmModal } from "@/components/ui/SignOutConfirmModal";
 import {
   ComposedChart,
   Line,
@@ -482,6 +483,7 @@ export default function AuthorityDashboardPage() {
   } | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [showPrintReport, setShowPrintReport] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
 
   // Settings tab state
   const [maskProfanityDefault, setMaskProfanityDefault] = useState(true);
@@ -1406,10 +1408,7 @@ export default function AuthorityDashboardPage() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  logoutUser();
-                  router.push("/login");
-                }}
+                onClick={() => setShowSignOutConfirm(true)}
                 title="Sign Out"
                 aria-label="Sign Out"
                 className="ml-1 p-2 rounded-xl text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
@@ -1418,6 +1417,16 @@ export default function AuthorityDashboardPage() {
               </button>
             </div>
           </div>
+
+          <SignOutConfirmModal
+            open={showSignOutConfirm}
+            onConfirm={() => {
+              logoutUser();
+              setShowSignOutConfirm(false);
+              router.push("/login");
+            }}
+            onCancel={() => setShowSignOutConfirm(false)}
+          />
         </header>
 
         {/* MAIN CONTENT BODY */}
