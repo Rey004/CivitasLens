@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Report {
+  id                      String   @id @default(cuid())
+  trackingRef             String   @unique
+  originalText            String
+  originalLanguage        String   @default("en")
+  translatedText          String?
+  category                String
+  subcategory             String?
+  summary                 String?
+  structuredDescription   String
+  structuredDescriptionHi String?
+  structuredDescriptionMr String?
+  citizenVoiceSummary     String?
+  locationText            String?
+  lat                     Float?
+  lng                     Float?
+  address                 String?
+  durationText            String?
+  severity                Int      @default(3)
+  urgencyReason           String?
+  sentiment               String?
+  emotionTags             String   @default("[]") // JSON array
+  emotionIntensity        String?  // low | medium | high
+  abusiveLanguage         Boolean  @default(false)
+  escalationFlag          Boolean  @default(false)
+  toneRewriteNote         String?
+  safetyRisk              Boolean  @default(false)
+  needsManualReview       Boolean  @default(false)
+  status                  String   @default("RECEIVED")
+  clusterId               String?
+  photoUrls               String   @default("[]") // JSON array
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  cluster       Incident?      @relation(fields: [clusterId], references: [id])
+  statusUpdates StatusUpdate[]
+}
+
+model Incident {
+  id              String   @id @default(cuid())
+  category        String
+  centroidLat     Float
+  centroidLng     Float
+  reportCount     Int      @default(1)
+  maxSeverity     Int      @default(1)
+  hasEscalation   Boolean  @default(false)
+  firstReportedAt DateTime @default(now())
+  lastReportedAt  DateTime @default(now())
+  status          String   @default("RECEIVED")
+  aiSummary       String?
+
+  reports Report[]
+}
+
+model StatusUpdate {
+  id        String   @id @default(cuid())
+  reportId  String
+  status    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  report Report @relation(fields: [reportId], references: [id])
+}
