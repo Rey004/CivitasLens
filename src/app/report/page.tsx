@@ -1209,8 +1209,24 @@ export default function ReportIssuePage() {
                     )}
                   </div>
 
-                  {/* Empty Preview State */}
-                  {!reportData ? (
+                  {/* Loading Skeleton or Empty Preview State */}
+                  {!reportData && isProcessingAI ? (
+                    <div className="pt-5 space-y-4 animate-pulse" aria-label="Generating report preview">
+                      <div className="w-full h-36 rounded-2xl bg-cream-200" />
+                      <div className="flex items-center justify-between">
+                        <div className="h-6 w-28 rounded-full bg-cream-300" />
+                        <div className="h-6 w-24 rounded-full bg-cream-200" />
+                      </div>
+                      <div className="h-6 w-3/4 rounded-lg bg-cream-300" />
+                      <div className="h-10 w-full rounded-xl bg-cream-200" />
+                      <div className="space-y-2 pt-2">
+                        <div className="h-3.5 w-full rounded bg-cream-200" />
+                        <div className="h-3.5 w-5/6 rounded bg-cream-200" />
+                        <div className="h-3.5 w-2/3 rounded bg-cream-200" />
+                      </div>
+                      <div className="h-12 w-full rounded-xl bg-cream-300 mt-4" />
+                    </div>
+                  ) : !reportData ? (
                     <div className="py-10 text-center space-y-4">
                       {photos.length > 0 ? (
                         <div className="rounded-xl overflow-hidden border border-gray-100">

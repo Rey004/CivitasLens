@@ -646,8 +646,33 @@ export default function TrackReportPage() {
             )}
           </section>
 
+          {/* Report Result Skeleton */}
+          {loading && (
+            <section aria-label="Loading report details" className="bg-white rounded-3xl shadow-card border border-cream-400/70 p-5 sm:p-8 space-y-8 animate-pulse">
+              <div className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
+                <div className="w-full sm:w-44 h-44 sm:h-36 rounded-2xl bg-cream-200 shrink-0" />
+                <div className="flex-1 w-full space-y-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="h-7 w-2/3 bg-cream-300 rounded-xl" />
+                    <div className="h-6 w-24 bg-cream-200 rounded-full" />
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <div className="h-4 w-36 bg-cream-200 rounded" />
+                    <div className="h-4 w-44 bg-cream-200 rounded" />
+                    <div className="h-4 w-24 bg-cream-200 rounded-full" />
+                  </div>
+                </div>
+              </div>
+              <div className="h-24 rounded-2xl bg-cream-100 border border-cream-300" />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="h-32 rounded-2xl bg-cream-100" />
+                <div className="h-32 rounded-2xl bg-cream-100" />
+              </div>
+            </section>
+          )}
+
           {/* Report Result Card */}
-          {report && (
+          {!loading && report && (
             <section
               ref={resultSectionRef}
               className="space-y-6 transition-all duration-300 ease-out"

@@ -1462,6 +1462,25 @@ export default function AuthorityDashboardPage() {
               </section>
 
               {/* KPI STRIP (4 cards in a row) */}
+              {loading ? (
+                <section
+                  aria-label="Loading Key Performance Indicators"
+                  className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+                >
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4 animate-pulse"
+                    >
+                      <div className="space-y-2.5 flex-1">
+                        <div className="h-3 w-24 bg-cream-200 rounded" />
+                        <div className="h-7 w-16 bg-cream-300 rounded-lg" />
+                      </div>
+                      <div className="w-11 h-11 rounded-2xl bg-cream-200 shrink-0" />
+                    </div>
+                  ))}
+                </section>
+              ) : (
               <section
                 aria-label="Key Performance Indicators"
                 className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
@@ -1568,6 +1587,7 @@ export default function AuthorityDashboardPage() {
                   </div>
                 </div>
               </section>
+              )}
 
               {/* MIDDLE SECTION: INCIDENT TREND + PRIORITY INCIDENTS */}
               <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1946,7 +1966,16 @@ export default function AuthorityDashboardPage() {
                   </p>
 
                   <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                    {incidents.length === 0 ? (
+                    {loading ? (
+                      <div className="space-y-2.5">
+                        {[1, 2, 3, 4].map((i) => (
+                          <div
+                            key={i}
+                            className="h-24 rounded-xl bg-cream-200/70 animate-pulse"
+                          />
+                        ))}
+                      </div>
+                    ) : incidents.length === 0 ? (
                       <div className="text-center py-12 text-xs text-gray-500">
                         No geolocated incident clusters yet.
                       </div>
