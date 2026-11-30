@@ -9,7 +9,11 @@ import { CivicWatermark } from "@/components/ui/CivicWatermark";
 import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import { categoryLabels } from "@/lib/ai/schemas";
 import { useSpeechRecognition } from "@/lib/voice/useSpeechRecognition";
-import { detectIndianLanguage } from "@/lib/ai/detectLanguage";
+import {
+  detectIndianLanguage,
+  getDetectedLanguageByCode,
+  ALL_INDIAN_LANGUAGES,
+} from "@/lib/ai/detectLanguage";
 import { getCurrentUser } from "@/lib/auth/auth";
 
 interface StatusUpdateItem {
@@ -231,10 +235,6 @@ export default function TrackReportPage() {
 
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
-  const detectedChatLang = useMemo(
-    () => detectIndianLanguage(chatInput),
-    [chatInput]
-  );
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -253,10 +253,24 @@ export default function TrackReportPage() {
     isListening,
     isSupported: isSpeechSupported,
     error: speechError,
+    selectedLanguage: speechLanguage,
+    setSelectedLanguage: setSpeechLanguage,
     startListening,
     stopListening,
     resetTranscript,
   } = useSpeechRecognition({ language: "auto", continuous: false });
+
+  const detectedChatLang = useMemo(() => {
+    if (isListening && interimTranscript.trim()) {
+      return detectIndianLanguage(interimTranscript);
+    }
+    const combined = `${chatInput} ${interimTranscript}`.trim();
+    if (combined) return detectIndianLanguage(combined);
+    if (speechLanguage && speechLanguage !== "auto") {
+      return getDetectedLanguageByCode(speechLanguage);
+    }
+    return detectIndianLanguage("");
+  }, [isListening, chatInput, interimTranscript, speechLanguage]);
 
   // Sync voice transcript into chat input
   useEffect(() => {
@@ -1061,9 +1075,15 @@ export default function TrackReportPage() {
 
               {/* Auto-Detect Language Badge */}
               <div className="inline-flex items-center gap-1.5 bg-white rounded-xl px-3 py-1.5 border border-cream-400 text-xs font-semibold text-gray-700">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isListening ? "bg-red-500 animate-ping" : "bg-emerald-500"
+                  }`}
+                />
                 <span>
-                  {detectedChatLang.code === "auto"
+                  {isListening
+                    ? `Live: ${detectedChatLang.name} (${detectedChatLang.nativeName})`
+                    : detectedChatLang.code === "auto"
                     ? "Auto-Detect · All Indian Languages"
                     : detectedChatLang.nativeName !== detectedChatLang.name
                     ? `Detected: ${detectedChatLang.name} (${detectedChatLang.nativeName})`
@@ -1181,6 +1201,33 @@ export default function TrackReportPage() {
 
             {/* Chat Input & Voice Mic */}
             <div className="p-4 sm:p-6 pt-2 bg-white space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                <div className="flex items-center gap-1.5 text-gray-600">
+                  <span>Mic Language:</span>
+                  <select
+                    value={speechLanguage}
+                    onChange={(e) => setSpeechLanguage(e.target.value)}
+                    className="text-xs font-medium bg-cream-50 border border-gray-300 rounded px-2 py-0.5 text-gray-800"
+                    aria-label="Select track chat speech language"
+                  >
+                    {ALL_INDIAN_LANGUAGES.map((lang) => (
+                      <option
+                        key={lang.code}
+                        value={lang.speechLang === "auto" ? "auto" : lang.speechLang}
+                      >
+                        {lang.name} ({lang.nativeName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {isListening && (
+                  <span className="text-xs text-brand-700 font-semibold flex items-center gap-1.5 animate-pulse">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
+                    Listening in {detectedChatLang.nativeName}...
+                  </span>
+                )}
+              </div>
+
               {speechError && (
                 <p className="text-xs text-red-600 px-1">{speechError}</p>
               )}

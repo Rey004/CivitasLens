@@ -41,6 +41,7 @@ import {
 import {
   detectIndianLanguage,
   getDetectedLanguageByCode,
+  ALL_INDIAN_LANGUAGES,
 } from "@/lib/ai/detectLanguage";
 
 type Stage = 1 | 2 | 3 | 4 | 5 | 6;
@@ -173,6 +174,8 @@ export default function ReportIssuePage() {
     isListening,
     isSupported: isSpeechSupported,
     error: speechError,
+    selectedLanguage: speechLanguage,
+    setSelectedLanguage: setSpeechLanguage,
     startListening,
     stopListening,
     pauseListening,
@@ -183,11 +186,26 @@ export default function ReportIssuePage() {
   });
 
   const detectedLanguage = useMemo(() => {
+    // 1. If currently speaking and interim has words, detect live from interim speech
+    if (isListening && interimTranscript.trim()) {
+      return detectIndianLanguage(interimTranscript);
+    }
+    // 2. Sample from active input fields and speech
     const sample = `${initialInput} ${followUpInput} ${interimTranscript}`.trim();
     if (sample) return detectIndianLanguage(sample);
+    if (speechLanguage && speechLanguage !== "auto") {
+      return getDetectedLanguageByCode(speechLanguage);
+    }
     if (reportData?.language) return getDetectedLanguageByCode(reportData.language);
     return detectIndianLanguage("");
-  }, [initialInput, followUpInput, interimTranscript, reportData?.language]);
+  }, [
+    isListening,
+    initialInput,
+    followUpInput,
+    interimTranscript,
+    speechLanguage,
+    reportData?.language,
+  ]);
 
   // Sync voice transcript into the active stage's input
   useEffect(() => {
@@ -696,6 +714,35 @@ export default function ReportIssuePage() {
 
               {/* Prominent Microphone Orb */}
               <div className="rounded-3xl bg-cream-100/80 border border-orange-100 p-6 sm:p-8 flex flex-col items-center text-center space-y-5">
+                {/* Voice Language Selector Pill */}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-xs text-gray-500 font-medium">Mic Language:</span>
+                  <select
+                    value={speechLanguage}
+                    onChange={(e) => setSpeechLanguage(e.target.value)}
+                    className="text-xs font-semibold bg-white border border-orange-200 rounded-lg px-2.5 py-1 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-sm cursor-pointer"
+                    aria-label="Select speech input language"
+                  >
+                    {ALL_INDIAN_LANGUAGES.map((lang) => (
+                      <option
+                        key={lang.code}
+                        value={lang.speechLang === "auto" ? "auto" : lang.speechLang}
+                      >
+                        {lang.name} ({lang.nativeName})
+                      </option>
+                    ))}
+                  </select>
+                  {speechLanguage !== "auto" && (
+                    <button
+                      type="button"
+                      onClick={() => setSpeechLanguage("auto")}
+                      className="text-[11px] text-brand-600 hover:text-brand-700 underline font-medium"
+                    >
+                      Reset to Auto-Detect
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => (isListening ? stopListening() : startListening())}
@@ -709,17 +756,37 @@ export default function ReportIssuePage() {
                   )}
                 </button>
 
-                <div className="space-y-1">
+                <div className="space-y-2 max-w-md mx-auto">
                   <p className="text-sm font-semibold text-gray-900">
                     {isListening
-                      ? `Listening (${detectedLanguage.nativeName})...`
+                      ? `Listening now... Speak in ${detectedLanguage.nativeName}`
                       : isSpeechSupported
                       ? "Tap the microphone & speak in any Indian language"
                       : "Voice works best in Chrome or Edge — type or use keyboard mic below"}
                   </p>
+
+                  {/* Real-time Language Detection Badge While Speaking */}
+                  {isListening && (
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-100 border border-brand-300 text-xs font-semibold text-brand-900 animate-pulse">
+                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                      <span>
+                        Live Language: <strong>{detectedLanguage.name}</strong> ({detectedLanguage.nativeName})
+                        {detectedLanguage.confidence && detectedLanguage.confidence > 0.5
+                          ? ` · ${Math.round(detectedLanguage.confidence * 100)}% match`
+                          : ""}
+                      </span>
+                    </div>
+                  )}
+
                   {interimTranscript && (
-                    <p className="text-xs italic text-brand-700 max-w-md mx-auto">
+                    <p className="text-xs italic text-brand-700 bg-white/70 border border-orange-100 rounded-xl px-3 py-1.5 shadow-sm">
                       &ldquo;{interimTranscript}&rdquo;
+                    </p>
+                  )}
+
+                  {speechError && (
+                    <p className="text-xs text-red-600 font-medium bg-red-50 border border-red-200 rounded-lg p-2">
+                      {speechError}
                     </p>
                   )}
                 </div>
@@ -859,39 +926,71 @@ export default function ReportIssuePage() {
               </div>
 
               {/* Voice or Text Reply */}
-              <form onSubmit={handleSendFollowUp} className="flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => (isListening ? stopListening() : startListening())}
-                  aria-label="Voice reply"
-                  className={`px-4 py-3 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 ${
-                    isListening
-                      ? "bg-brand-500 text-white border-brand-500 animate-pulse"
-                      : "bg-cream-100 text-gray-800 border-orange-200 hover:bg-cream-200"
-                  }`}
-                >
-                  <Mic className="w-4 h-4" />
-                  <span>{isListening ? "Listening..." : "Speak Answer"}</span>
-                </button>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                  <div className="flex items-center gap-1.5 text-gray-600">
+                    <span>Mic:</span>
+                    <select
+                      value={speechLanguage}
+                      onChange={(e) => setSpeechLanguage(e.target.value)}
+                      className="text-xs font-medium bg-white border border-gray-200 rounded px-2 py-0.5 text-gray-800"
+                    >
+                      {ALL_INDIAN_LANGUAGES.map((lang) => (
+                        <option
+                          key={lang.code}
+                          value={lang.speechLang === "auto" ? "auto" : lang.speechLang}
+                        >
+                          {lang.name} ({lang.nativeName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {isListening && (
+                    <span className="text-xs text-brand-700 font-semibold flex items-center gap-1.5 animate-pulse">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
+                      Live: {detectedLanguage.name} ({detectedLanguage.nativeName})
+                    </span>
+                  )}
+                </div>
 
-                <input
-                  type="text"
-                  value={followUpInput}
-                  onChange={(e) => setFollowUpInput(e.target.value)}
-                  placeholder="Type or speak your answer..."
-                  className="input-field flex-1 py-3 text-sm"
-                  disabled={isProcessingAI}
-                />
+                <form onSubmit={handleSendFollowUp} className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => (isListening ? stopListening() : startListening())}
+                    aria-label="Voice reply"
+                    className={`px-4 py-3 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 ${
+                      isListening
+                        ? "bg-brand-500 text-white border-brand-500 animate-pulse"
+                        : "bg-cream-100 text-gray-800 border-orange-200 hover:bg-cream-200"
+                    }`}
+                  >
+                    <Mic className="w-4 h-4" />
+                    <span>{isListening ? "Listening..." : "Speak Answer"}</span>
+                  </button>
 
-                <button
-                  type="submit"
-                  disabled={isProcessingAI || (!followUpInput.trim() && !interimTranscript.trim())}
-                  className="btn-primary px-6 py-3 text-sm shrink-0"
-                >
-                  <span>Send</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </form>
+                  <input
+                    type="text"
+                    value={followUpInput}
+                    onChange={(e) => setFollowUpInput(e.target.value)}
+                    placeholder={
+                      isListening
+                        ? `Listening in ${detectedLanguage.nativeName}... speak now`
+                        : "Type or speak your answer..."
+                    }
+                    className="input-field flex-1 py-3 text-sm"
+                    disabled={isProcessingAI}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={isProcessingAI || (!followUpInput.trim() && !interimTranscript.trim())}
+                    className="btn-primary px-6 py-3 text-sm shrink-0"
+                  >
+                    <span>Send</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              </div>
             </section>
           )}
 

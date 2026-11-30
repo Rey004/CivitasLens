@@ -1,0 +1,18 @@
+services:
+  civitas-lens:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.example
+    environment:
+      - DATABASE_URL=file:/app/data/civitas.db
+      - NODE_ENV=production
+    volumes:
+      - civitas-data:/app/data
+      - civitas-uploads:/app/public/uploads
+    restart: unless-stopped
+
+volumes:
+  civitas-data:
+  civitas-uploads:
