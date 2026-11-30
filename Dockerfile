@@ -8,6 +8,7 @@ RUN npm ci
 # ── Stage 2: Build the app ──
 FROM node:20-alpine AS builder
 WORKDIR /app
+ENV DATABASE_URL="file:/app/data/civitas.db"
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
@@ -23,6 +24,8 @@ RUN npm run build
 # ── Stage 3: Production runner ──
 FROM node:20-alpine AS runner
 WORKDIR /app
+
+RUN apk add --no-cache openssl libc6-compat
 
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
