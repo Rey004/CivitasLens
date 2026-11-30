@@ -1,12 +1,14 @@
 <p align="center">
-  <img src="./public/images/civitas-icon.svg" alt="Civitas Lens Icon" width="48" />
+  <img src="./public/images/civitas-icon.svg" alt="Civitas Lens Icon" width="96" />
 </p>
 
 # Civitas Lens
 
 > **Speak naturally. Be understood better.**
 
-![Civitas Lens Overview](./public/images/hero-civic.webp)
+<p align="center">
+  <img src="./public/images/hero-civic.webp" alt="Civitas Lens Overview" width="460" />
+</p>
 
 Civitas Lens is a voice-first, multilingual civic incident reporting assistant built for the **Scaler x Wispr Hackathon**. Citizens speak or type naturally in **any Indian language** (Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia, Urdu, Hinglish/code-mixed speech, or English)—and Civitas Lens **automatically detects the language** and transforms raw, emotional speech into a structured, authority-ready civic report **without erasing the citizen's original voice, emotion, or urgency**.
 
@@ -14,27 +16,109 @@ Civitas Lens is a voice-first, multilingual civic incident reporting assistant b
 
 ---
 
-## Screenshots
+## Visual Walkthrough & Screenshots
 
-Save your captured screenshots inside `docs/screenshots/` using the filenames below to showcase every workflow:
+Below is a complete tour of the web application workflows and their corresponding screens:
 
 ### 1. Landing Page & Civic Intelligence Overview
 ![Landing Page](docs/screenshots/01-home-landing.webp)
 
-### 2. 6-Step Conversational Reporting Journey (`/report`)
-| Step 1 — Voice Capture & Auto Language Detection | Step 5 — Final Review (Original vs. Authority Brief) |
-| :---: | :---: |
-| ![Report Step 1](docs/screenshots/02-report-voice-autodetect.webp) | ![Report Step 5](docs/screenshots/03-report-review.webp) |
+**What is happening:**
+The homepage introduces the citizen and administrative experience with a modern editorial layout. It highlights Civitas Lens's three fundamental pillars:
+- **Emotion Preserved:** Voice tone and citizen distress are converted into actionable metadata, not silenced.
+- **150m Smart Clustering:** Duplicate complaints within 150 meters and 14 days automatically merge into single actionable incidents.
+- **Auto-Detect Ready:** Handles any Indian language and code-mixed Hinglish naturally.
 
-### 3. Citizen Portals (`/my-reports`, `/track`, `/profile`)
-| My Reports Portal | Live Tracking & Status Chat | Profile & Settings |
-| :---: | :---: | :---: |
-| ![My Reports](docs/screenshots/04-citizen-my-reports.webp) | ![Track Report](docs/screenshots/05-track-report.webp) | ![Citizen Profile](docs/screenshots/06-citizen-profile.webp) |
+It also features an interactive, auto-advancing showcase comparing traditional complaint portals against Civitas Lens's real-time AI resolution workflow.
 
-### 4. Authority Command Dashboard (`/dashboard`)
-| Overview, Needs Attention & Compact Map | Multi-Filter Reports Registry | Incident Detail Drawer |
-| :---: | :---: | :---: |
-| ![Admin Overview](docs/screenshots/07-admin-dashboard-overview.webp) | ![Admin Filters](docs/screenshots/08-admin-reports-filters.webp) | ![Incident Drawer](docs/screenshots/09-admin-incident-drawer.webp) |
+---
+
+### 2. Step 1 — Voice Capture with Auto Indian Language Detection
+![Report Step 1](docs/screenshots/02-report-voice-autodetect.webp)
+
+**What is happening:**
+Step 1 of the 6-step citizen reporting journey (`/report`). Citizens tap the prominent microphone orb to speak or type in their everyday language. 
+- The system automatically detects the spoken or typed language in real time (e.g. `Detected: Hindi (हिन्दी)`), removing the friction of manual language pickers.
+- Interim speech recognition transcripts are displayed dynamically with pause/stop controls.
+
+---
+
+### 3. Step 5 — Final Review: Original Citizen Voice vs. Authority Brief
+![Report Step 5](docs/screenshots/03-report-review.webp)
+
+**What is happening:**
+Step 5 of the reporting journey before submission. This screen exemplifies Civitas Lens's two-layer tone translation:
+- **Left Panel (Original Citizen Voice):** Shows the citizen's exact emotional words preserved verbatim with masked profanity (and reveal toggle) alongside detected urgency.
+- **Right Panel (Professional Authority Version):** Displays the objective, calm, structured summary formatted for government departments.
+- Includes category, severity level, location summary, and a built-in **Read Aloud** audio playback (`speechSynthesis`) so citizens can verify before submitting.
+
+---
+
+### 4. Citizen My Reports Hub
+![My Reports](docs/screenshots/04-citizen-my-reports.webp)
+
+**What is happening:**
+The `/my-reports` portal provides citizens with a consolidated dashboard of all civic reports they have submitted from their device, with an option to explore community reports.
+- Each report card displays category icons, severity rating, location, and an inline **4-stage visual progress bar** (`Submitted → Acknowledged → In Progress → Resolved`).
+- Instant status filters (`All`, `Pending`, `In Progress`, `Resolved`) and date filters enable quick triage.
+- Clicking any report opens an interactive slide-over drawer with the full history and 1-click tracking.
+
+---
+
+### 5. Live Report Tracking & Status Assistant
+![Track Report](docs/screenshots/05-track-report.webp)
+
+**What is happening:**
+The `/track` page gives citizens real-time visibility into complaint resolution.
+- Shows tracking reference `CL-2026-NGP-00001`, current status badge, department assignment, and a 5-stage progress timeline with official municipal update timestamps.
+- Features an AI-powered conversational status assistant at the bottom where citizens can ask questions naturally in their own language (e.g., *"Mere Sitabuldi wale pothole report ka kya hua?"*) backed strictly by database records.
+
+---
+
+### 6. Citizen Profile & Reporting Preferences
+![Citizen Profile](docs/screenshots/06-citizen-profile.webp)
+
+**What is happening:**
+The `/profile` page enables citizens to manage their account and reporting experience.
+- Shows personal contact details (name, email, phone) synced with the citizen portal.
+- Displays the active **Indian Language Auto-Detection** status.
+- Allows citizens to toggle automated GPS location detection and voice summary read-back preferences.
+- Provides session security controls and password management.
+
+---
+
+### 7. Authority Command Dashboard — Executive Overview
+![Admin Overview](docs/screenshots/07-admin-dashboard-overview.webp)
+
+**What is happening:**
+The `/dashboard` overview designed for municipal commissioners, ward officers, and department heads.
+- **5 Key KPI Cards:** Instant metrics on Total Reports, Pending, In Progress, Resolved, and High Priority incidents.
+- **Needs Immediate Attention Panel:** Highlights critical-severity, unassigned, and ageing reports (5+ days open) requiring urgent intervention.
+- **Compact Incident Map:** Live spatial clustering map centered on Nagpur with severity-coded pins.
+- **Incident Trends:** 7-day, 30-day, and 90-day volume trends comparing raw reports against clustered incidents.
+
+---
+
+### 8. Multi-Filter Reports Registry
+![Admin Filters](docs/screenshots/08-admin-reports-filters.webp)
+
+**What is happening:**
+The Reports Registry tab on the authority console.
+- Powerful multi-parameter filtering toolbar: Status (`Submitted`, `Acknowledged`, `In Progress`, `Resolved`), Priority (`Critical`, `High`, `Medium`, `Low`), Department (`Roads`, `Sanitation`, `Water Supply`, `Lighting`, etc.), Subcategories, Date Ranges, Area/Locality search, and Incident Type (`Individual` vs. `Clustered`).
+- Dynamic active filter chips with one-click clearing and multi-column sorting.
+
+---
+
+### 9. Incident Detail Drawer & Community Impact Analysis
+![Incident Drawer](docs/screenshots/09-admin-incident-drawer.webp)
+
+**What is happening:**
+The slide-over incident inspection drawer opened from any cluster or report row.
+- **Community Impact Score:** Calculated from report density, severity, and active duration (e.g. 10 reports × 4 severity × 21 days = High Priority Impact).
+- **AI Cluster Summary:** Synthesizes multiple citizen reports into one concise authority action plan.
+- **Why It Matters:** Side-by-side comparison of citizen emotional quotes versus neutral professional briefing.
+- **Collapsible Deep Dives:** Expandable panels for Location & Evidence Photos, Linked Citizen Reports, and the Activity Timeline.
+- **Official Update Controls:** Allows officials to transition status (`Acknowledged`, `In Progress`, `Resolved`) and post public notes to citizen tracking pages.
 
 ---
 
@@ -112,6 +196,8 @@ civitas-2.0/
 │   └── seed.ts                      # Seeds 36 Nagpur-area reports across 32 clusters
 ├── public/
 │   ├── images/
+│   │   ├── civitas-icon.svg         # Standalone Civitas brand emblem mark
+│   │   ├── civitas-logo.svg         # Civitas Lens emblem + wordmark
 │   │   └── hero-civic.webp          # Isometric voice-first civic illustration
 │   └── uploads/                     # Uploaded citizen evidence photos
 ├── src/
