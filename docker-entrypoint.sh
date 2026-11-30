@@ -1,12 +1,9 @@
 #!/bin/sh
 set -e
 
-# Point Prisma at the persistent volume DB
-export DATABASE_URL="file:/app/data/civitas.db"
+echo "[civitas] Waiting for database connection..."
 
-echo "[civitas] Initializing database..."
-
-# Push schema (creates the SQLite file if missing)
+# Push schema (creates tables if missing)
 npx prisma db push --skip-generate 2>&1 || true
 
 # Seed with demo data only if DB is empty
@@ -16,7 +13,7 @@ const p = new PrismaClient();
 p.report.count().then(c => {
   if (c === 0) {
     console.log('[civitas] Empty DB â€” seeding demo data...');
-    require('child_process').execSync('node node_modules/tsx/dist/esm/cli.mjs prisma/seed.ts', { stdio: 'inherit', env: { ...process.env, DATABASE_URL: 'file:/app/data/civitas.db' } });
+    require('child_process').execSync('node node_modules/tsx/dist/esm/cli.mjs prisma/seed.ts', { stdio: 'inherit' });
   } else {
     console.log('[civitas] DB has ' + c + ' reports, skipping seed.');
   }

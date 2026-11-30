@@ -8,7 +8,7 @@ RUN npm ci
 # ── Stage 2: Build the app ──
 FROM node:20-alpine AS builder
 WORKDIR /app
-ENV DATABASE_URL="file:/app/data/civitas.db"
+ENV DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
@@ -51,8 +51,8 @@ COPY --from=builder /app/node_modules/esbuild ./node_modules/esbuild
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
 
-# Create persistent data dir + uploads dir
-RUN mkdir -p /app/data /app/public/uploads && \
+# Create uploads dir
+RUN mkdir -p /app/public/uploads && \
     chown -R nextjs:nodejs /app
 
 USER nextjs
