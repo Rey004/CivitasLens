@@ -84,7 +84,7 @@ export function logoutUser(): void {
 // ============================================
 // Citizen Profile & Reporting Preferences
 // ============================================
-export type PreferredLanguage = "English" | "Hindi" | "Marathi";
+export type PreferredLanguage = "Auto-Detect" | string;
 
 export interface CitizenPreferences {
   name: string;
@@ -102,7 +102,7 @@ export const DEFAULT_CITIZEN_PREFS: CitizenPreferences = {
   name: "User",
   email: "citizen@civitas.in",
   phone: "+91 98765 43210",
-  preferredLanguage: "English",
+  preferredLanguage: "Auto-Detect",
   autoDetectLocation: true,
   autoReadBack: false,
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, FormEvent } from "react";
+import { useState, useEffect, useRef, useMemo, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Users, Printer } from "lucide-react";
 import Header from "@/components/layout/Header";
@@ -9,6 +9,7 @@ import { CivicWatermark } from "@/components/ui/CivicWatermark";
 import { PrintableReportModal } from "@/components/ui/PrintableReport";
 import { categoryLabels } from "@/lib/ai/schemas";
 import { useSpeechRecognition } from "@/lib/voice/useSpeechRecognition";
+import { detectIndianLanguage } from "@/lib/ai/detectLanguage";
 import { getCurrentUser } from "@/lib/auth/auth";
 
 interface StatusUpdateItem {
@@ -230,7 +231,10 @@ export default function TrackReportPage() {
 
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
-  const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN" | "mr-IN">("en-IN");
+  const detectedChatLang = useMemo(
+    () => detectIndianLanguage(chatInput),
+    [chatInput]
+  );
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -252,7 +256,7 @@ export default function TrackReportPage() {
     startListening,
     stopListening,
     resetTranscript,
-  } = useSpeechRecognition({ language: speechLang, continuous: false });
+  } = useSpeechRecognition({ language: "auto", continuous: false });
 
   // Sync voice transcript into chat input
   useEffect(() => {
@@ -305,6 +309,20 @@ export default function TrackReportPage() {
     setLoading(true);
     setSearchError(null);
     setSearchMatches([]);
+
+    // Instant direct lookup for tracking reference formats
+    if (/^cl-/i.test(trimmed)) {
+      const direct = await fallbackDirectRefLookup(trimmed);
+      if (direct) {
+        setReport(direct);
+        setStatusUpdates(direct.statusUpdates);
+        setLoading(false);
+        setTimeout(() => {
+          resultSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 80);
+        return;
+      }
+    }
 
     try {
       const res = await fetch("/api/status", {
@@ -1037,32 +1055,20 @@ export default function TrackReportPage() {
                   Ask About Your Report
                 </h2>
                 <p className="text-xs sm:text-sm text-gray-600">
-                  Don&apos;t remember your ID? Type or speak naturally in English, Hindi, or Marathi.
+                  Don&apos;t remember your ID? Type or speak naturally in any Indian language.
                 </p>
               </div>
 
-              {/* Voice Language Switcher */}
-              <div className="flex items-center gap-1 bg-white rounded-xl p-1 border border-cream-400">
-                {(
-                  [
-                    { code: "en-IN", label: "EN" },
-                    { code: "hi-IN", label: "HI" },
-                    { code: "mr-IN", label: "MR" },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.code}
-                    type="button"
-                    onClick={() => setSpeechLang(item.code)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                      speechLang === item.code
-                        ? "bg-brand-500 text-white"
-                        : "text-gray-600 hover:bg-cream-200"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+              {/* Auto-Detect Language Badge */}
+              <div className="inline-flex items-center gap-1.5 bg-white rounded-xl px-3 py-1.5 border border-cream-400 text-xs font-semibold text-gray-700">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>
+                  {detectedChatLang.code === "auto"
+                    ? "Auto-Detect · All Indian Languages"
+                    : detectedChatLang.nativeName !== detectedChatLang.name
+                    ? `Detected: ${detectedChatLang.name} (${detectedChatLang.nativeName})`
+                    : `Detected: ${detectedChatLang.name}`}
+                </span>
               </div>
             </div>
 

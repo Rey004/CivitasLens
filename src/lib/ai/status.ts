@@ -9,7 +9,7 @@ import {
 const STATUS_PARSE_PROMPT = `You parse citizen status queries for Civitas Lens. Extract the tracking reference, issue description, area, and language from the query.
 
 Tracking refs look like: CL-YYYY-XXX-NNNNN (e.g., CL-2026-NGP-00421)
-The citizen may ask in English, Hindi, or Marathi. Detect their language.
+The citizen may ask in any Indian language (Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia, Urdu, Hinglish/code-mixed) or English. Automatically detect their language.
 They may say things like "my pothole complaint near Sitabuldi" or just paste a tracking ref.`;
 
 export async function parseStatusQuery(query: string): Promise<StatusQueryResult> {

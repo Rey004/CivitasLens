@@ -5,7 +5,7 @@ const EXTRACTION_SYSTEM_PROMPT = `You are an AI assistant for Civitas Lens, a ci
 
 CRITICAL RULES:
 1. NEVER fabricate locations, durations, or counts. If the citizen didn't mention it, set it to null and add it to missingFields.
-2. The input may be in English, Hindi, Marathi, Hinglish, Romanised Hindi/Marathi, or code-mixed. Handle all gracefully.
+2. Automatically detect the citizen's language. The input may be in ANY Indian language (Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia, Urdu, Assamese, etc.), Hinglish / Romanised regional languages, code-mixed speech, or English. Handle all gracefully.
 3. The transcript may contain misspellings, missing punctuation, or mis-transcribed words from speech recognition. Infer intent carefully.
 4. PRESERVE emotion and urgency as signal — convert them to metadata (emotionTags, emotionIntensity, urgencyReason), never discard them.
 5. Strong language / profanity is a SIGNAL of frustration. Record it in emotionTags and set abusiveLanguage=true, but do NOT repeat profanity in structuredDescription.
@@ -21,7 +21,7 @@ CRITICAL RULES:
 
 Return a single JSON object with EXACTLY these keys:
 {
-  "language": "en" | "hi" | "mr" | "mixed",
+  "language": string (ISO code of the auto-detected language: e.g. "en", "hi", "mr", "ta", "te", "kn", "ml", "bn", "gu", "pa", "or", "ur", or "mixed"),
   "category": "pothole" | "road_damage" | "garbage" | "water_leak" | "drainage" | "streetlight" | "unsafe_infrastructure" | "other",
   "subcategory": string | null,
   "locationText": string | null,

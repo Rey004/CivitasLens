@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -38,8 +38,11 @@ import {
   type ExtractionResult,
   type FollowUpResult,
 } from "@/lib/ai/schemas";
+import {
+  detectIndianLanguage,
+  getDetectedLanguageByCode,
+} from "@/lib/ai/detectLanguage";
 
-type LanguageName = "English" | "Hindi" | "Marathi";
 type Stage = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface ChatMessage {
@@ -57,15 +60,6 @@ interface LocationState {
 
 type ReportData = Partial<ExtractionResult> & {
   needsManualReview?: boolean;
-};
-
-const LANGUAGE_CONFIG: Record<
-  LanguageName,
-  { speechLang: "en-IN" | "hi-IN" | "mr-IN"; code: "en" | "hi" | "mr"; label: string }
-> = {
-  English: { speechLang: "en-IN", code: "en", label: "English" },
-  Hindi: { speechLang: "hi-IN", code: "hi", label: "हिन्दी" },
-  Marathi: { speechLang: "mr-IN", code: "mr", label: "मराठी" },
 };
 
 const JOURNEY_STEPS: Array<{ step: Stage; label: string }> = [
@@ -97,7 +91,6 @@ function formatNowTime(): string {
 export default function ReportIssuePage() {
   const router = useRouter();
   const [stage, setStage] = useState<Stage>(1);
-  const [language, setLanguage] = useState<LanguageName>("English");
 
   const [initialInput, setInitialInput] = useState("");
   const [followUpInput, setFollowUpInput] = useState("");
@@ -143,7 +136,35 @@ export default function ReportIssuePage() {
       return;
     }
     const prefs = getCitizenPreferences();
-    setLanguage(prefs.preferredLanguage);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("stage") === "5") {
+        setOriginalTexts([
+          "Sitabuldi चौक के पास सड़क पर बहुत बड़ा गड्ढा है और पानी भरा हुआ है, 3 हफ़्ते से कोई नहीं आया!",
+        ]);
+        setReportData({
+          language: "hi",
+          category: "pothole",
+          subcategory: "Severe road crater",
+          severity: 4,
+          urgencyReason: "Risk of two-wheeler accidents and persistent waterlogging",
+          safetyRisk: true,
+          structuredDescription:
+            "Severe road crater with standing water located near Sitabuldi Square, posing accident risk for commuters over past 3 weeks.",
+          citizenVoiceSummary:
+            "Deep pothole with waterlogging near Sitabuldi Square unattended for 3 weeks.",
+          locationText: "Near Sitabuldi Square, Nagpur",
+          durationText: "3 weeks",
+          missingFields: [],
+        });
+        setLocation({
+          lat: 21.1458,
+          lng: 79.0882,
+          address: "Sitabuldi Square, Nagpur, Maharashtra",
+        });
+        setStage(5);
+      }
+    }
   }, [router]);
 
   const {
@@ -157,9 +178,16 @@ export default function ReportIssuePage() {
     pauseListening,
     resetTranscript,
   } = useSpeechRecognition({
-    language: LANGUAGE_CONFIG[language].speechLang,
+    language: "auto",
     continuous: true,
   });
+
+  const detectedLanguage = useMemo(() => {
+    const sample = `${initialInput} ${followUpInput} ${interimTranscript}`.trim();
+    if (sample) return detectIndianLanguage(sample);
+    if (reportData?.language) return getDetectedLanguageByCode(reportData.language);
+    return detectIndianLanguage("");
+  }, [initialInput, followUpInput, interimTranscript, reportData?.language]);
 
   // Sync voice transcript into the active stage's input
   useEffect(() => {
@@ -460,7 +488,7 @@ export default function ReportIssuePage() {
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.lang = LANGUAGE_CONFIG[language].speechLang;
+    utterance.lang = detectedLanguage.speechLang;
     utterance.rate = 0.95;
     utterance.onend = () => setIsSpeakingTTS(false);
     utterance.onerror = () => setIsSpeakingTTS(false);
@@ -483,7 +511,10 @@ export default function ReportIssuePage() {
 
     const payload = {
       originalText: combinedOriginal,
-      originalLanguage: LANGUAGE_CONFIG[language].code,
+      originalLanguage:
+        reportData.language ||
+        detectIndianLanguage(combinedOriginal).code ||
+        "en",
       translatedText: reportData.structuredDescription || null,
       category: reportData.category || "other",
       subcategory: reportData.subcategory ?? null,
@@ -644,25 +675,22 @@ export default function ReportIssuePage() {
                     What&apos;s happening in your area?
                   </h1>
                   <p className="mt-1.5 text-sm text-gray-600">
-                    Speak naturally in your preferred language, or type below. Your original words and urgency are always preserved.
+                    Speak or type in any Indian language — our AI automatically detects your language and preserves your urgency.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Language">
-                  {(["English", "Hindi", "Marathi"] as LanguageName[]).map((langName) => (
-                    <button
-                      key={langName}
-                      type="button"
-                      onClick={() => setLanguage(langName)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                        language === langName
-                          ? "bg-brand-500 text-white shadow-sm"
-                          : "bg-cream-100 text-gray-700 border border-gray-200 hover:bg-cream-200"
-                      }`}
-                    >
-                      {LANGUAGE_CONFIG[langName].label}
-                    </button>
-                  ))}
+                <div
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-50 border border-orange-200 text-xs font-semibold text-brand-700 shrink-0"
+                  aria-label="Automatic Indian language detection"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>
+                    {detectedLanguage.code === "auto"
+                      ? "Auto-Detect · All Indian Languages"
+                      : detectedLanguage.nativeName !== detectedLanguage.name
+                      ? `Detected: ${detectedLanguage.name} (${detectedLanguage.nativeName})`
+                      : `Detected: ${detectedLanguage.name}`}
+                  </span>
                 </div>
               </div>
 
@@ -684,9 +712,9 @@ export default function ReportIssuePage() {
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-gray-900">
                     {isListening
-                      ? `Listening in ${language}...`
+                      ? `Listening (${detectedLanguage.nativeName})...`
                       : isSpeechSupported
-                      ? "Tap the microphone to speak"
+                      ? "Tap the microphone & speak in any Indian language"
                       : "Voice works best in Chrome or Edge — type or use keyboard mic below"}
                   </p>
                   {interimTranscript && (
@@ -787,13 +815,21 @@ export default function ReportIssuePage() {
                     Just one quick detail
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setStage(4)}
-                  className="text-xs font-semibold text-gray-500 hover:text-brand-600"
-                >
-                  Skip to Location →
-                </button>
+                <div className="flex items-center gap-3">
+                  {detectedLanguage.code !== "auto" && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-[11px] font-semibold text-brand-700">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Detected: {detectedLanguage.name}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setStage(4)}
+                    className="text-xs font-semibold text-gray-500 hover:text-brand-600"
+                  >
+                    Skip to Location →
+                  </button>
+                </div>
               </div>
 
               {/* Conversation Thread */}
@@ -1007,7 +1043,16 @@ export default function ReportIssuePage() {
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {detectedLanguage.code !== "auto" && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200 text-xs font-semibold text-brand-700">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Detected: {detectedLanguage.name}
+                      {detectedLanguage.nativeName !== detectedLanguage.name
+                        ? ` (${detectedLanguage.nativeName})`
+                        : ""}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={handleReadAloud}

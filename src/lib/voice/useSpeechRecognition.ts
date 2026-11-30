@@ -62,17 +62,42 @@ interface SpeechRecognitionHook {
   setTranscript: (t: string) => void;
 }
 
-type SpeechLang = "en-IN" | "hi-IN" | "mr-IN";
+type SpeechLang = "auto" | string;
 
 interface UseSpeechRecognitionOptions {
   language?: SpeechLang;
   continuous?: boolean;
 }
 
+const INDIAN_SPEECH_LANGS = new Set([
+  "en-IN",
+  "hi-IN",
+  "mr-IN",
+  "ta-IN",
+  "te-IN",
+  "kn-IN",
+  "ml-IN",
+  "bn-IN",
+  "gu-IN",
+  "pa-IN",
+  "or-IN",
+  "ur-IN",
+]);
+
+function resolveSpeechLang(language: SpeechLang): string {
+  if (language && language !== "auto") return language;
+  if (typeof navigator !== "undefined" && navigator.language) {
+    if (INDIAN_SPEECH_LANGS.has(navigator.language)) {
+      return navigator.language;
+    }
+  }
+  return "en-IN";
+}
+
 export function useSpeechRecognition(
   options: UseSpeechRecognitionOptions = {}
 ): SpeechRecognitionHook {
-  const { language = "en-IN", continuous = true } = options;
+  const { language = "auto", continuous = true } = options;
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -93,7 +118,7 @@ export function useSpeechRecognition(
     if (!SpeechRecognitionCtor) return null;
     const recognition = new SpeechRecognitionCtor();
 
-    recognition.lang = language;
+    recognition.lang = resolveSpeechLang(language);
     recognition.continuous = continuous;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;

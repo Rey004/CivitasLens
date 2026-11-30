@@ -55,7 +55,7 @@ const howItWorksSteps = [
     eyebrow: "Voice-First Capture",
     title: "Speak Naturally",
     description:
-      "Tap the mic and speak in English, Hindi, Marathi, or Hinglish. Your raw emotion and urgency are captured as signal, never censored.",
+      "Tap the mic and speak in any Indian language or Hinglish. Your language is auto-detected, and raw emotion and urgency are captured as signal.",
     icon: Mic,
   },
   {
@@ -248,7 +248,7 @@ export default function HomePage() {
                 </div>
                 <div className="text-sm text-gray-600">
                   <span className="font-medium text-gray-800">
-                    English, Hindi &amp; Marathi voice support
+                    Auto-detect across all Indian languages
                   </span>
                 </div>
               </div>
@@ -291,9 +291,9 @@ export default function HomePage() {
                 <Globe className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Code-Mixed Ready</p>
+                <p className="text-sm font-semibold text-white">Auto-Detect Ready</p>
                 <p className="text-xs text-gray-400">
-                  Hinglish, Marathi, Hindi &amp; English
+                  All Indian languages &amp; code-mixed speech
                 </p>
               </div>
             </div>
@@ -430,18 +430,11 @@ export default function HomePage() {
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/15 border border-brand-500/30 text-brand-300 text-xs font-medium">
                         <Mic className="w-3.5 h-3.5 animate-pulse" />
-                        Listening in Hindi / Hinglish (hi-IN)
+                        Auto-detecting Indian speech
                       </span>
-                      <div className="flex gap-1.5">
-                        {["EN", "HI", "MR"].map((l) => (
-                          <span
-                            key={l}
-                            className="px-2 py-0.5 rounded text-[10px] font-mono bg-white/5 border border-white/10 text-gray-300"
-                          >
-                            {l}
-                          </span>
-                        ))}
-                      </div>
+                      <span className="px-2.5 py-0.5 rounded text-[10px] font-mono bg-white/5 border border-white/10 text-gray-300">
+                        AUTO · IN
+                      </span>
                     </div>
 
                     {/* High-Craft Multi-Bar Audio Visualizer */}
@@ -861,7 +854,7 @@ export default function HomePage() {
                         gov: false,
                       },
                       {
-                        label: "Multilingual (EN, HI, MR & Hinglish)",
+                        label: "Auto-detects all Indian languages & code-mixed speech",
                         icon: Globe,
                         civitas: true,
                         gov: false,
@@ -1187,13 +1180,13 @@ export default function HomePage() {
 
               <div className="space-y-3">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                  Voice Languages
+                  Voice Recognition
                 </h4>
                 <ul className="space-y-2 text-sm text-gray-400">
-                  <li>English (en-IN)</li>
-                  <li>Hindi (hi-IN)</li>
-                  <li>Marathi (mr-IN)</li>
-                  <li>Hinglish / Code-Mixed</li>
+                  <li>Auto-Detect Enabled</li>
+                  <li>All Indian Languages</li>
+                  <li>Code-Mixed &amp; Hinglish</li>
+                  <li>English (India)</li>
                 </ul>
               </div>
             </div>

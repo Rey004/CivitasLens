@@ -127,7 +127,7 @@ export default function LoginPage() {
           <div className="grid grid-cols-3 gap-2.5 pt-2">
             <div className="bg-white/85 backdrop-blur-sm rounded-xl p-2.5 border border-orange-100 text-center">
               <Mic className="w-4 h-4 text-brand-500 mx-auto mb-1" />
-              <p className="text-[11px] font-semibold text-gray-800">EN · HI · MR</p>
+              <p className="text-[11px] font-semibold text-gray-800">Auto-Detect</p>
             </div>
             <div className="bg-white/85 backdrop-blur-sm rounded-xl p-2.5 border border-orange-100 text-center">
               <Sparkles className="w-4 h-4 text-brand-500 mx-auto mb-1" />

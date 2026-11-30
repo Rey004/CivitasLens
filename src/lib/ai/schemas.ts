@@ -17,7 +17,7 @@ export const CategoryEnum = z.enum([
 export const EmotionIntensityEnum = z.enum(["low", "medium", "high"]);
 
 export const ExtractionSchema = z.object({
-  language: z.string().default("en").describe("Detected language of the input: en, hi, mr, or mixed"),
+  language: z.string().default("en").describe("Auto-detected ISO language code (e.g. en, hi, mr, ta, te, kn, ml, bn, gu, pa, or, ur, mixed)"),
   category: CategoryEnum.catch("other"),
   subcategory: z.string().nullable().optional().default(null).describe("More specific issue type within category"),
   locationText: z.string().nullable().optional().default(null).describe("Location mentioned by citizen, verbatim. null if not mentioned"),

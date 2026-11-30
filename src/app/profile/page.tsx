@@ -32,7 +32,7 @@ export default function CitizenProfilePage() {
     name: "",
     email: "",
     phone: "",
-    preferredLanguage: "English",
+    preferredLanguage: "Auto-Detect",
     autoDetectLocation: true,
     autoReadBack: true,
   });
@@ -233,7 +233,7 @@ export default function CitizenProfilePage() {
             </div>
           </section>
 
-          {/* Section 2: Language Preference */}
+          {/* Section 2: Automatic Language Detection */}
           <section className="bg-white rounded-3xl border border-orange-100 p-6 shadow-card space-y-4">
             <div className="flex items-center gap-2.5 border-b border-orange-50 pb-3">
               <div className="w-8 h-8 rounded-xl bg-orange-50 text-[#F97316] flex items-center justify-center">
@@ -241,34 +241,27 @@ export default function CitizenProfilePage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-[#111827]">
-                  Preferred Language
+                  Language Detection
                 </h2>
                 <p className="text-xs text-[#6B7280]">
-                  Default speech recognition and read-back language when reporting issues.
+                  Automatically detects all Indian languages and code-mixed speech when reporting.
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              {(["English", "Hindi", "Marathi"] as const).map((lang) => {
-                const active = prefs.preferredLanguage === lang;
-                return (
-                  <button
-                    key={lang}
-                    type="button"
-                    onClick={() =>
-                      setPrefs((p) => ({ ...p, preferredLanguage: lang }))
-                    }
-                    className={`py-2.5 px-3 rounded-xl border text-sm font-semibold transition-all ${
-                      active
-                        ? "bg-[#111827] text-white border-[#111827] shadow-xs"
-                        : "bg-[#FFFBF5] text-[#4B5563] border-orange-100 hover:border-orange-300"
-                    }`}
-                  >
-                    {lang}
-                  </button>
-                );
-              })}
+            <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#FFFBF5] border border-orange-100">
+              <div>
+                <div className="text-sm font-semibold text-[#111827]">
+                  Auto-Detect Enabled (All Indian Languages)
+                </div>
+                <div className="text-xs text-[#6B7280]">
+                  Supports Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia, Urdu, Hinglish &amp; English automatically.
+                </div>
+              </div>
+              <span className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Active
+              </span>
             </div>
           </section>
 
