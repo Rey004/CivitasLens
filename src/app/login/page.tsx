@@ -51,7 +51,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push(user.role === "admin" ? "/dashboard" : "/");
+    window.location.assign(user.role === "admin" ? "/dashboard" : "/");
   };
 
   const handleQuickLogin = (role: UserRole) => {
@@ -61,7 +61,7 @@ export default function LoginPage() {
     setPassword(creds.password);
     const user = loginWithCredentials(creds.email, creds.password);
     if (user) {
-      router.push(user.role === "admin" ? "/dashboard" : "/");
+      window.location.assign(user.role === "admin" ? "/dashboard" : "/");
     }
   };
 

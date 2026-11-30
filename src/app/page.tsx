@@ -220,6 +220,7 @@ export default function HomePage() {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-1">
                 <Link
                   href="/report"
+                  prefetch={false}
                   className="btn-primary group px-6 py-3.5 text-base shadow-md shadow-brand-500/20 hover:shadow-lg hover:shadow-brand-500/25 hover:-translate-y-0.5"
                 >
                   <Mic className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" />
@@ -229,6 +230,7 @@ export default function HomePage() {
 
                 <Link
                   href="/report?mode=text"
+                  prefetch={false}
                   className="btn-secondary group px-6 py-3.5 text-base hover:border-brand-300 hover:bg-cream-50 hover:-translate-y-0.5 shadow-sm"
                 >
                   <span className="w-6 h-6 rounded-full bg-brand-50 text-brand-500 flex items-center justify-center transition-colors duration-200 group-hover:bg-brand-100">

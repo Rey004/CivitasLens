@@ -131,7 +131,7 @@ export default function Header() {
     logoutUser();
     setShowSignOutConfirm(false);
     setShowProfileMenu(false);
-    router.push("/login");
+    window.location.assign("/login");
   };
 
   return (
@@ -150,6 +150,7 @@ export default function Header() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  prefetch={false}
                   className={`text-sm font-medium transition-colors ${
                     pathname === link.href
                       ? "text-brand-500"
