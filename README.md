@@ -130,7 +130,7 @@ flowchart TD
     UI -->|Auto-Detect| Lang["Indian Language Detector (/lib/ai/detectLanguage.ts)"]
     UI -->|POST /api/extract| Extract["AI Extraction + Tone Translation (/lib/ai/extract.ts)"]
     UI -->|POST /api/followup| FollowUp["Follow-Up Engine (/lib/ai/followup.ts)"]
-    UI -->|GET /api/geocode| Geo["Nominatim Reverse Geocode (/lib/geo/geocode.ts)"]
+    UI -->|GET /api/geocode| Geo["Nominatim Geocode & Locality Lookup (/lib/geo/geocode.ts)"]
     UI -->|POST /api/upload| Upload["Local Photo Storage (/public/uploads)"]
     UI -->|POST /api/report| ReportAPI["Report Submission (/api/report)"]
 
@@ -138,8 +138,8 @@ flowchart TD
     LLM -->|LLM_PROVIDER=gemini| Gemini["Google GenAI SDK (JSON Mode)"]
     LLM -->|LLM_PROVIDER=ollama| Ollama["Local Ollama REST API"]
 
-    ReportAPI --> DB[(SQLite via Prisma)]
-    ReportAPI --> Cluster["Geo-Temporal Clustering (/lib/geo/cluster.ts)\n150m Haversine · 14 Days"]
+    ReportAPI --> DB[(PostgreSQL / Supabase via Prisma)]
+    ReportAPI --> Cluster["Geo-Temporal Clustering (/lib/geo/cluster.ts)\n150m Haversine · 14 Days · All Reports Clustered"]
     Cluster --> LLM
     Cluster --> DB
 
@@ -174,14 +174,18 @@ flowchart TD
    - Grouped settings for personal info, automatic Indian language detection status, GPS & voice read-back defaults, password update, and sign-out confirmation.
 
 ### Authority Operations & Intelligence
-7. **Geo-Temporal Clustering (`/lib/geo/cluster.ts`)**
-   - Automatically groups incoming reports within **150 meters** (Haversine) and **14 days** for compatible categories, updating cluster centroids and generating AI incident summaries.
+7. **Full Geo-Temporal Clustering (`/lib/geo/cluster.ts`)**
+   - Automatically resolves missing coordinates via locality lookup, Nominatim forward geocoding, or city-center fallback so **every report is assigned to a cluster**.
+   - Groups incoming reports within **150 meters** (Haversine) and **14 days** for compatible categories, updating cluster centroids and generating AI incident summaries.
 8. **Authority Command Dashboard (`/dashboard`)**
-   - **Overview:** 5 KPI cards (Total, Pending, In Progress, Resolved, High Priority), **Needs Immediate Attention** section (high-priority, unassigned, and ageing reports), 7d/30d/90d incident trend chart, Priority Incidents, and a **Compact Incident Map** preview.
-   - **Multi-Filter Reports Registry:** Combined filtering by Status, Priority, Category & Subcategory, Department, Date Range (Today, 7d, 30d, Custom), Area/Location, Assignment (Assigned/Unassigned), and Incident Type (Individual/Clustered), plus sorting and active filter chips.
+   - **Overview & Mobile-Responsive UI:** 5 KPI cards, **Needs Immediate Attention** section, 7d/30d/90d incident trend chart, mobile card list for reports, and a slide-over **Notification Center** with **New Reports** and **Priority Alerts** tabs + 30s background polling.
+   - **Interactive Incident Map & Cluster Filters:** Plots **all individual report locations as points**, highlights multi-report hotspots (`2+`) with cluster halos and white count badges, displays topic-based labels instead of generic `"Other"`, hides empty clusters, and includes filters for search, category, status, severity, and cluster size.
+   - **Multi-Filter Reports Registry:** Combined filtering by Status, Priority, Category & Subcategory, Department, Date Range (Today, 7d, 30d, Custom), Area/Location, Assignment, and Incident Type (Individual/Clustered), plus sorting and active filter chips.
    - **Organized Incident Detail Drawer:** Community Impact Score, AI Cluster Summary, **Why It Matters** side-by-side comparison, collapsible secondary sections (**Location & Evidence**, **Linked Citizen Reports**, **Activity Timeline**), and live status update controls.
 9. **1-Page Official Print / PDF Report (`/report`, `/track`, `/my-reports`, `/dashboard`)**
    - Generates a single-page A4 formatted official report with metadata, authority brief, citizen voice & urgency signal, timeline, and evidence photos.
+10. **Responsive Mobile Experience**
+   - Full-screen themed mobile citizen navigation drawer (`Header.tsx`) with smooth transitions, plus a zero-horizontal-scroll mobile landing page (`/`).
 
 ---
 
@@ -192,8 +196,8 @@ civitas-2.0/
 ├── docs/
 │   └── screenshots/                 # Showcase screenshots referenced in README
 ├── prisma/
-│   ├── schema.prisma                # SQLite models: Report, Incident, StatusUpdate
-│   └── seed.ts                      # Seeds 36 Nagpur-area reports across 32 clusters
+│   ├── schema.prisma                # PostgreSQL (Supabase) models: Report, Incident, StatusUpdate
+│   └── seed.ts                      # Seeds realistic Nagpur-area reports & clusters
 ├── public/
 │   ├── images/
 │   │   ├── civitas-icon.svg         # Standalone Civitas brand emblem mark
@@ -246,7 +250,10 @@ civitas-2.0/
 ├── tests/
 │   ├── geo-cluster.test.ts          # Unit tests for clustering & profanity masking
 │   └── ai-extract.test.ts           # Integration tests for extraction & follow-ups
-├── .env.example                     # Environment variable template
+├── .env.example                     # Environment variable template (Supabase + LLM)
+├── Dockerfile                       # Multi-stage Next.js standalone production image
+├── docker-compose.yml               # One-command app + Postgres 16 setup on port 3000
+├── docker-entrypoint.sh             # Auto prisma db push + conditional demo seed
 ├── tailwind.config.ts               # Brand (#F97316) & cream (#FFFBF5) palette
 └── package.json                     # Scripts & dependencies
 ```
@@ -255,6 +262,20 @@ civitas-2.0/
 
 ## Setup Instructions
 
+### Quick Start with Docker Compose
+
+Run the entire stack (Next.js app + PostgreSQL 16) on port `3000` with one command — no API keys required to start and view the UI:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:3000`. The entrypoint automatically pushes the Prisma schema and seeds demo reports if the database is empty.
+
+---
+
+### Local / Vercel Setup (Supabase PostgreSQL)
+
 ### 1. Install Dependencies & Configure Environment
 
 ```bash
@@ -262,7 +283,7 @@ npm install
 cp .env.example .env
 ```
 
-Edit `.env` to configure your LLM provider:
+Edit `.env` to configure your **Supabase PostgreSQL** connection strings (`DATABASE_URL` transaction pooler on port `6543` with `?pgbouncer=true`, and `DIRECT_URL` session pooler on port `5432`) and your LLM provider:
 
 #### Option A: Google Gemini (Recommended)
 ```env
