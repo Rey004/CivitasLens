@@ -16,10 +16,11 @@
 
   html {
     scroll-behavior: smooth;
+    overflow-x: hidden;
   }
 
   body {
-    @apply bg-cream-100 text-gray-900 font-body antialiased;
+    @apply bg-cream-100 text-gray-900 font-body antialiased overflow-x-hidden;
   }
 
   h1, h2, h3, h4, h5 {
@@ -194,6 +195,48 @@
   animation: voiceWave 1.35s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   transform-origin: center;
   will-change: transform, opacity;
+}
+
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.animate-float {
+  animation: gentleFloat 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes softGlow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.04);
+  }
+}
+
+.animate-soft-glow {
+  animation: softGlow 6s ease-in-out infinite;
+}
+
+.reveal-section {
+  opacity: 0;
+  transform: translateY(36px) scale(0.985);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
 }
 
 /* Clean 1-Page A4/Letter Print Styling for Official Reports */

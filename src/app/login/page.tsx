@@ -95,10 +95,6 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-3 pt-2">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-brand-200 text-brand-700 text-xs font-semibold shadow-sm">
-                <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
-                Voice-First Civic Intelligence
-              </span>
               <h1 className="font-heading text-3xl sm:text-4xl font-bold text-gray-900 leading-tight">
                 Speak naturally.{" "}
                 <span className="text-brand-500 italic font-semibold">

@@ -1448,7 +1448,70 @@ export default function AuthorityDashboardPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Mobile Card List */}
+          <div className="md:hidden divide-y divide-gray-100">
+            {rows.map((report) => {
+              const statusMeta =
+                STATUS_META[report.status] || STATUS_META.RECEIVED;
+              const sevMeta = getSeverityMeta(report.severity);
+
+              return (
+                <div
+                  key={report.id}
+                  onClick={() => openIncidentDrawer({ report })}
+                  className="p-4 hover:bg-cream-100/70 transition-colors cursor-pointer space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold text-gray-800">
+                      {report.trackingRef}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`}
+                        />
+                        {statusMeta.label}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sevMeta.badgeClass}`}
+                      >
+                        {sevMeta.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 shrink-0">
+                      <CategoryIcon category={report.category} className="w-4 h-4 text-brand-500" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-900">
+                        {getReportTopicLabel(report)}
+                      </p>
+                      <p className="text-xs text-gray-500 line-clamp-2 mt-0.5">
+                        {report.structuredDescription}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1">
+                    <span className="truncate max-w-[180px]">
+                      {report.locationText || "Location pinned"} • {formatDateTime(report.createdAt)}
+                    </span>
+                    <span className="font-semibold text-brand-500 shrink-0">
+                      View →
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-cream-100/80 border-b border-gray-100 text-[11px] uppercase tracking-wider text-gray-500 font-semibold">
@@ -1568,6 +1631,7 @@ export default function AuthorityDashboardPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     );
@@ -1679,8 +1743,8 @@ export default function AuthorityDashboardPage() {
       {/* ============================================ */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* TOP BAR */}
-        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-orange-100/80 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-1 max-w-md">
+        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-orange-100/80 px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
             {/* Mobile Hamburger */}
             <button
               type="button"
@@ -1787,7 +1851,7 @@ export default function AuthorityDashboardPage() {
                     onClick={() => setShowNotifications(false)}
                     aria-hidden="true"
                   />
-                  <div className="absolute right-0 mt-2 w-88 sm:w-96 bg-white rounded-2xl shadow-drawer border border-gray-100 py-2 z-50">
+                  <div className="absolute right-0 mt-2 w-[calc(100vw-1.5rem)] max-w-sm sm:w-96 bg-white rounded-2xl shadow-drawer border border-gray-100 py-2 z-50">
                     <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold text-gray-900">
@@ -2003,10 +2067,6 @@ export default function AuthorityDashboardPage() {
               {/* HERO SECTION */}
               <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-cream-200 via-cream-100 to-orange-50/80 border border-orange-100 p-6 sm:p-8">
                 <div className="relative z-10 max-w-2xl">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 border border-orange-200/80 text-[11px] font-semibold text-brand-600 mb-3">
-                    <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
-                    Civic Intelligence Command
-                  </span>
                   <h1 className="font-heading text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
                     A clearer view of{" "}
                     <span className="italic text-brand-500">your city.</span>
@@ -2025,25 +2085,25 @@ export default function AuthorityDashboardPage() {
               {loading ? (
                 <section
                   aria-label="Loading Key Performance Indicators"
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
+                  className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4"
                 >
                   {[1, 2, 3, 4, 5].map((i) => (
                     <div
                       key={i}
-                      className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-4 animate-pulse"
+                      className="bg-white rounded-2xl shadow-card border border-gray-100 p-4 sm:p-5 flex items-center justify-between gap-3 animate-pulse"
                     >
                       <div className="space-y-2.5 flex-1">
-                        <div className="h-3 w-24 bg-cream-200 rounded" />
-                        <div className="h-7 w-16 bg-cream-300 rounded-lg" />
+                        <div className="h-3 w-20 bg-cream-200 rounded" />
+                        <div className="h-7 w-14 bg-cream-300 rounded-lg" />
                       </div>
-                      <div className="w-11 h-11 rounded-2xl bg-cream-200 shrink-0" />
+                      <div className="w-10 h-10 rounded-2xl bg-cream-200 shrink-0" />
                     </div>
                   ))}
                 </section>
               ) : (
               <section
                 aria-label="Key Performance Indicators"
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
+                className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4"
               >
                 {/* Total Reports */}
                 <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex items-center justify-between gap-3">
@@ -2884,9 +2944,9 @@ export default function AuthorityDashboardPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
                 {/* Leaflet Map Container */}
-                <div className="lg:col-span-2 bg-white rounded-2xl shadow-card border border-gray-100 p-3 h-[540px]">
+                <div className="lg:col-span-2 bg-white rounded-2xl shadow-card border border-gray-100 p-2.5 sm:p-3 h-[360px] sm:h-[460px] lg:h-[540px]">
                   <div className="w-full h-full rounded-xl overflow-hidden relative">
                     <MapContainer
                       center={mapCenter}
@@ -3033,7 +3093,7 @@ export default function AuthorityDashboardPage() {
                 </div>
 
                 {/* Active Clusters List */}
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex flex-col h-[540px]">
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4 sm:p-5 flex flex-col h-[400px] lg:h-[540px]">
                   <h2 className="font-heading text-lg font-bold text-gray-900 mb-1">
                     Active Clusters ({filteredMapIncidents.length})
                   </h2>

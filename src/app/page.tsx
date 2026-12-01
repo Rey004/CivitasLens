@@ -34,16 +34,18 @@ function HeroCivicIllustration() {
     <div className="relative flex items-center justify-center py-2">
       <div
         aria-hidden="true"
-        className="absolute inset-6 rounded-full bg-gradient-to-tr from-brand-200/35 via-amber-100/40 to-orange-50/20 blur-3xl pointer-events-none"
+        className="animate-soft-glow absolute inset-6 rounded-full bg-gradient-to-tr from-brand-200/35 via-amber-100/40 to-orange-50/20 blur-3xl pointer-events-none"
       />
-      <Image
-        src="/images/hero-civic.webp"
-        alt="Civitas Lens isometric city illustration showing voice-first reporting of potholes, waste, and water leaks"
-        width={1200}
-        height={800}
-        priority
-        className="relative w-full max-w-[580px] h-auto object-contain drop-shadow-sm select-none"
-      />
+      <div className="animate-float w-full flex justify-center">
+        <Image
+          src="/images/hero-civic.webp"
+          alt="Civitas Lens isometric city illustration showing voice-first reporting of potholes, waste, and water leaks"
+          width={1200}
+          height={800}
+          priority
+          className="relative w-full max-w-[580px] h-auto object-contain drop-shadow-sm select-none"
+        />
+      </div>
     </div>
   );
 }
@@ -163,6 +165,7 @@ export default function HomePage() {
   const [reportFilter, setReportFilter] = useState<string>("all");
   const [impactLevel, setImpactLevel] = useState<1 | 2 | 3>(1);
   const [isImpactPaused, setIsImpactPaused] = useState<boolean>(false);
+  const [heroParallax, setHeroParallax] = useState<number>(0);
 
   // Auto-advance How It Works steps every 4 seconds unless hovered
   useEffect(() => {
@@ -185,6 +188,50 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [isImpactPaused]);
 
+  // Scroll-reveal animation + subtle scroll-linked parallax
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
+
+    const checkScroll = () => {
+      // Subtle hero parallax while scrolling (0 to ~36px)
+      setHeroParallax(Math.min(40, Math.round(window.scrollY * 0.08)));
+
+      els.forEach((el) => {
+        if (el.classList.contains("is-visible")) return;
+        const rect = el.getBoundingClientRect();
+        // Reveal once the top of the section is clearly inside the viewport
+        if (rect.top <= window.innerHeight * 0.9) {
+          el.classList.add("is-visible");
+        }
+      });
+    };
+
+    checkScroll();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.02, rootMargin: "0px 0px -40px 0px" }
+    );
+    els.forEach((el) => {
+      if (!el.classList.contains("is-visible")) {
+        observer.observe(el);
+      }
+    });
+
+    window.addEventListener("scroll", checkScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", checkScroll);
+    };
+  }, []);
+
   const visibleReports =
     reportFilter === "all"
       ? recentReports
@@ -199,12 +246,7 @@ export default function HomePage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Column: Copy, CTAs, Social Proof */}
             <div className="lg:col-span-6 space-y-6 sm:space-y-7">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-50 border border-brand-200/80 text-brand-700 text-xs sm:text-sm font-medium shadow-sm">
-                <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
-                <span>AI-Powered Civic Reporting</span>
-              </div>
-
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-[3.4rem] font-bold tracking-tight text-gray-900 leading-[1.12]">
+              <h1 className="font-heading text-3xl sm:text-5xl lg:text-[3.4rem] font-bold tracking-tight text-gray-900 leading-[1.12]">
                 Every citizen has a voice.{" "}
                 <span className="block sm:inline text-brand-500 italic font-semibold">
                   Make yours heard.
@@ -240,24 +282,19 @@ export default function HomePage() {
                 </Link>
               </div>
 
-              {/* Genuine Capability Note (no city/inflated numbers) */}
-              <div className="pt-2 flex flex-wrap items-center gap-3.5">
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-orange-100 shadow-sm">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span className="text-xs font-semibold text-gray-800">
-                    Voice-First Civic AI
-                  </span>
-                </div>
-                <div className="text-sm text-gray-600">
-                  <span className="font-medium text-gray-800">
-                    Auto-detect across all Indian languages
-                  </span>
-                </div>
+              {/* Genuine Capability Note */}
+              <div className="pt-1 text-sm text-gray-600">
+                <span className="font-medium text-gray-800">
+                  Auto-detect across all Indian languages
+                </span>
               </div>
             </div>
 
-            {/* Right Column: Theme Civic Illustration */}
-            <div className="lg:col-span-6">
+            {/* Right Column: Theme Civic Illustration with subtle scroll parallax */}
+            <div
+              className="lg:col-span-6 transition-transform duration-150 ease-out"
+              style={{ transform: `translateY(${heroParallax}px)` }}
+            >
               <HeroCivicIllustration />
             </div>
           </div>
@@ -265,36 +302,42 @@ export default function HomePage() {
 
         {/* Capability Highlights Strip (Dark Editorial Band) */}
         <section className="relative z-10 border-y border-gray-800 bg-gray-950 text-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
-                <AudioWaveform className="w-5 h-5" />
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 grid grid-cols-3 gap-2 sm:gap-6">
+            <div className="flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-2 sm:gap-3.5 px-1 sm:px-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
+                <AudioWaveform className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-sm font-semibold text-white">Emotion Preserved</p>
-                <p className="text-xs text-gray-400">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-white leading-tight">
+                  Emotion Preserved
+                </p>
+                <p className="hidden sm:block text-xs text-gray-400 mt-0.5">
                   Urgency kept as metadata, never silenced
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
-                <Layers className="w-5 h-5" />
+            <div className="flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-2 sm:gap-3.5 px-1 sm:px-0 border-x border-gray-800/80 sm:border-x-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-sm font-semibold text-white">150m Smart Clustering</p>
-                <p className="text-xs text-gray-400">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-white leading-tight">
+                  150m Clustering
+                </p>
+                <p className="hidden sm:block text-xs text-gray-400 mt-0.5">
                   Duplicate neighbourhood reports auto-merge
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
-                <Globe className="w-5 h-5" />
+            <div className="flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-2 sm:gap-3.5 px-1 sm:px-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-400 flex items-center justify-center shrink-0">
+                <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-sm font-semibold text-white">Auto-Detect Ready</p>
-                <p className="text-xs text-gray-400">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-white leading-tight">
+                  Auto-Detect Ready
+                </p>
+                <p className="hidden sm:block text-xs text-gray-400 mt-0.5">
                   All Indian languages &amp; code-mixed speech
                 </p>
               </div>
@@ -305,7 +348,11 @@ export default function HomePage() {
         {/* ====================================================== */}
         {/* HOW IT WORKS — Awwwards-Style Interactive Split Stage  */}
         {/* ====================================================== */}
-        <section id="process" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
+        <section
+          id="process"
+          data-reveal=""
+          className="reveal-section relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24"
+        >
           {/* Editorial Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-10 border-b border-orange-200/70">
             <div className="space-y-3 max-w-2xl">
@@ -571,7 +618,11 @@ export default function HomePage() {
         {/* ====================================================== */}
         {/* RECENT COMMUNITY REPORTS — Editorial Bento Grid        */}
         {/* ====================================================== */}
-        <section id="pulse" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+        <section
+          id="pulse"
+          data-reveal=""
+          className="reveal-section relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
+        >
           {/* Editorial Header + Minimal Filter Tabs */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-orange-200/70 mb-10">
             <div className="space-y-3">
@@ -788,7 +839,11 @@ export default function HomePage() {
         {/* ============================================================== */}
         {/* 03 / WHY CIVITAS LENS — Full-Width Dark Comparison Table       */}
         {/* ============================================================== */}
-        <section id="compare" className="relative z-10 w-full bg-gray-950 text-white py-20 sm:py-24 border-y border-gray-800 overflow-hidden">
+        <section
+          id="compare"
+          data-reveal=""
+          className="reveal-section relative z-10 w-full bg-gray-950 text-white py-20 sm:py-24 border-y border-gray-800 overflow-hidden"
+        >
           {/* Subtle Corner Glows */}
           <div
             aria-hidden="true"
@@ -820,27 +875,27 @@ export default function HomePage() {
 
             {/* Clean Bordered 2-Column Comparison Table */}
             <div className="rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-sm overflow-hidden shadow-2xl">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[560px]">
+              <div className="w-full">
+                <table className="w-full text-left border-collapse table-fixed sm:table-auto">
                   <thead>
                     <tr className="border-b border-white/10">
-                      <th className="py-5 px-6 text-xs font-mono uppercase tracking-wider text-gray-400 w-1/2">
+                      <th className="py-4 px-3 sm:py-5 sm:px-6 text-[11px] sm:text-xs font-mono uppercase tracking-wider text-gray-400 w-1/2">
                         Platform Capability
                       </th>
-                      <th className="py-5 px-6 text-center bg-brand-500/[0.09] border-x border-brand-500/30 w-1/4">
+                      <th className="py-4 px-2 sm:py-5 sm:px-6 text-center bg-brand-500/[0.09] border-x border-brand-500/30 w-1/4">
                         <div className="inline-flex flex-col items-center gap-1.5">
                           <CivitasLogo showText={false} size="sm" />
-                          <span className="text-xs font-bold text-white tracking-tight">
+                          <span className="text-[11px] sm:text-xs font-bold text-white tracking-tight">
                             Civitas Lens
                           </span>
                         </div>
                       </th>
-                      <th className="py-5 px-6 text-center w-1/4">
+                      <th className="py-4 px-2 sm:py-5 sm:px-6 text-center w-1/4">
                         <div className="inline-flex flex-col items-center gap-1.5">
                           <span className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-gray-300">
                             <Building2 className="w-4 h-4" />
                           </span>
-                          <span className="text-xs font-semibold text-gray-300">
+                          <span className="text-[11px] sm:text-xs font-semibold text-gray-300">
                             Gov Portals
                           </span>
                         </div>
@@ -935,7 +990,11 @@ export default function HomePage() {
         {/* ====================================================== */}
         {/* 04 / THE RIPPLE EFFECT — Interactive Impact Simulator  */}
         {/* ====================================================== */}
-        <section id="impact" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+        <section
+          id="impact"
+          data-reveal=""
+          className="reveal-section relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
+        >
           <div className="rounded-[2.25rem] bg-gradient-to-br from-cream-200 via-white to-orange-50/80 border border-orange-200/80 p-7 sm:p-12 shadow-card overflow-hidden">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
               {/* Left: Auto-Animated Ripple Ring Visual */}
@@ -1194,9 +1253,17 @@ export default function HomePage() {
             </div>
 
             {/* Bottom Copyright Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-500">
+            <div className="flex flex-row items-center justify-between gap-3 text-[11px] sm:text-xs text-gray-500">
               <p>© {new Date().getFullYear()} Civitas Lens. All rights reserved.</p>
-              <p>Built for the Scaler × Wispr Hackathon</p>
+              <p className="text-right">Built for the Scaler × Wispr Hackathon</p>
+            </div>
+
+            {/* Oversized Editorial Footer Wordmark (Solid Theme Colors) */}
+            <div className="pt-4 w-full overflow-hidden select-none" aria-hidden="true">
+              <p className="w-full font-body font-semibold tracking-[-0.02em] text-center leading-[0.88] whitespace-nowrap text-[clamp(3.1rem,13.8vw,10.5rem)]">
+                <span className="text-cream-100/20">CIVITAS </span>
+                <span className="text-brand-500/35">LENS</span>
+              </p>
             </div>
           </div>
         </footer>
