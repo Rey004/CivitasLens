@@ -13,6 +13,9 @@ export async function GET() {
     }
 
     const incidents = await prisma.incident.findMany({
+      where: {
+        reports: { some: {} },
+      },
       orderBy: { lastReportedAt: "desc" },
       include: {
         reports: {
@@ -24,6 +27,8 @@ export async function GET() {
             structuredDescription: true,
             citizenVoiceSummary: true,
             category: true,
+            subcategory: true,
+            summary: true,
             severity: true,
             emotionTags: true,
             emotionIntensity: true,
@@ -41,14 +46,17 @@ export async function GET() {
       },
     });
 
-    const formatted = incidents.map((inc) => ({
-      ...inc,
-      reports: inc.reports.map((r) => ({
-        ...r,
-        emotionTags: JSON.parse(r.emotionTags),
-        photoUrls: JSON.parse(r.photoUrls),
-      })),
-    }));
+    const formatted = incidents
+      .filter((inc) => inc.reports.length > 0)
+      .map((inc) => ({
+        ...inc,
+        reportCount: inc.reports.length,
+        reports: inc.reports.map((r) => ({
+          ...r,
+          emotionTags: JSON.parse(r.emotionTags),
+          photoUrls: JSON.parse(r.photoUrls),
+        })),
+      }));
 
     return NextResponse.json({ success: true, data: formatted });
   } catch (error) {

@@ -190,6 +190,40 @@ const STATUS_META: Record<
   },
 };
 
+function formatTopicSnippet(text?: string | null): string | null {
+  if (!text) return null;
+  const cleaned = text.replace(/[_-]+/g, " ").trim();
+  if (!cleaned) return null;
+  const words = cleaned.split(/\s+/).slice(0, 4).join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function getReportTopicLabel(rep: ReportItem): string {
+  if (rep.category !== "other") {
+    return categoryLabels[rep.category] || rep.category;
+  }
+  return (
+    formatTopicSnippet(rep.subcategory) ||
+    formatTopicSnippet(rep.summary) ||
+    formatTopicSnippet(rep.structuredDescription) ||
+    "Civic Issue"
+  );
+}
+
+function getClusterTopicLabel(inc: IncidentItem): string {
+  if (inc.category !== "other") {
+    return categoryLabels[inc.category] || inc.category;
+  }
+  const firstRep = inc.reports[0];
+  return (
+    (firstRep && formatTopicSnippet(firstRep.subcategory)) ||
+    (firstRep && formatTopicSnippet(firstRep.summary)) ||
+    formatTopicSnippet(inc.aiSummary) ||
+    (firstRep && formatTopicSnippet(firstRep.structuredDescription)) ||
+    "Civic Issue"
+  );
+}
+
 function getSeverityMeta(severity: number): {
   label: string;
   badgeClass: string;
@@ -472,16 +506,26 @@ export default function AuthorityDashboardPage() {
   useEffect(() => {
     const current = getCurrentUser();
     if (!current) {
-      router.replace("/login");
+      if (typeof document !== "undefined" && document.cookie.includes("civitas_role=admin")) {
+        setAdminUser({
+          name: "Admin",
+          email: "admin@civitas.in",
+          initial: "A",
+          role: "admin",
+        });
+        setAuthChecked(true);
+        return;
+      }
+      window.location.assign("/login");
       return;
     }
     if (current.role !== "admin") {
-      router.replace("/");
+      window.location.assign("/");
       return;
     }
     setAdminUser(current);
     setAuthChecked(true);
-  }, [router]);
+  }, []);
 
   // Navigation & UI state
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
@@ -1151,7 +1195,7 @@ export default function AuthorityDashboardPage() {
 
   const alertNotifications = useMemo(() => {
     return incidents
-      .filter((i) => i.hasEscalation || i.maxSeverity >= 4)
+      .filter((i) => i.reportCount > 0 && i.reports.length > 0 && (i.hasEscalation || i.maxSeverity >= 4))
       .slice(0, 8);
   }, [incidents]);
 
@@ -1172,6 +1216,9 @@ export default function AuthorityDashboardPage() {
   const filteredMapIncidents = useMemo(() => {
     const q = mapSearch.trim().toLowerCase();
     return incidents.filter((inc) => {
+      if (inc.reportCount === 0 || inc.reports.length === 0) {
+        return false;
+      }
       if (mapCategoryFilter !== "ALL" && inc.category !== mapCategoryFilter) {
         return false;
       }
@@ -1527,7 +1574,14 @@ export default function AuthorityDashboardPage() {
   };
 
   if (!authChecked) {
-    return null;
+    return (
+      <div className="min-h-screen bg-cream-100 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-gray-600">
+          <div className="w-8 h-8 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
+          <p className="text-sm font-medium">Loading Authority Dashboard...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -1818,7 +1872,7 @@ export default function AuthorityDashboardPage() {
                                       category={rep.category}
                                       className="w-3.5 h-3.5 text-brand-500"
                                     />
-                                    <span>{categoryLabels[rep.category] || rep.category}</span>
+                                    <span>{getReportTopicLabel(rep)}</span>
                                     {isUnread && (
                                       <span className="px-1.5 py-0.5 rounded bg-brand-500 text-white text-[9px] font-bold uppercase">
                                         New
@@ -1868,7 +1922,7 @@ export default function AuthorityDashboardPage() {
                                   category={inc.category}
                                   className="w-3.5 h-3.5 text-brand-500"
                                 />
-                                <span>{categoryLabels[inc.category] || inc.category}</span>
+                                <span>{getClusterTopicLabel(inc)}</span>
                               </span>
                               <span
                                 className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
@@ -2863,10 +2917,13 @@ export default function AuthorityDashboardPage() {
                                   weight: 2.5,
                                 }}
                               >
-                                <MapTooltip permanent direction="center" opacity={0.95}>
-                                  <span className="font-bold text-[11px] text-gray-900">
-                                    {inc.reportCount}
-                                  </span>
+                                <MapTooltip
+                                  permanent
+                                  direction="center"
+                                  opacity={1}
+                                  className="cluster-count-tooltip"
+                                >
+                                  {inc.reportCount}
                                 </MapTooltip>
                                 <Popup>
                                   <div className="min-w-[210px] font-body">
@@ -2877,7 +2934,7 @@ export default function AuthorityDashboardPage() {
                                           className="w-3.5 h-3.5 text-brand-500"
                                         />
                                         <span>
-                                          {categoryLabels[inc.category] || inc.category}
+                                          {getClusterTopicLabel(inc)}
                                         </span>
                                       </span>
                                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">
@@ -2940,7 +2997,7 @@ export default function AuthorityDashboardPage() {
                                             className="w-3.5 h-3.5 text-brand-500"
                                           />
                                           <span>
-                                            {categoryLabels[rep.category] || rep.category}
+                                            {getReportTopicLabel(rep)}
                                           </span>
                                         </span>
                                         <span className="text-[10px] font-mono text-gray-500">
@@ -3016,7 +3073,7 @@ export default function AuthorityDashboardPage() {
                                   category={inc.category}
                                   className="w-4 h-4 text-brand-500"
                                 />
-                                <span>{categoryLabels[inc.category] || inc.category}</span>
+                                <span>{getClusterTopicLabel(inc)}</span>
                               </span>
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sev.badgeClass}`}
