@@ -53,6 +53,10 @@ const Popup = dynamic(
   () => import("react-leaflet").then((m) => m.Popup),
   { ssr: false }
 );
+const MapTooltip = dynamic(
+  () => import("react-leaflet").then((m) => m.Tooltip),
+  { ssr: false }
+);
 
 // ============================================
 // Types
@@ -498,6 +502,13 @@ export default function AuthorityDashboardPage() {
   const [sortBy, setSortBy] = useState<SortOption>("NEWEST");
   const [trendRange, setTrendRange] = useState<TrendRange>("30d");
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notifTab, setNotifTab] = useState<"reports" | "alerts">("reports");
+  const [readNotifIds, setReadNotifIds] = useState<Record<string, boolean>>({});
+  const [mapSearch, setMapSearch] = useState("");
+  const [mapCategoryFilter, setMapCategoryFilter] = useState<string>("ALL");
+  const [mapStatusFilter, setMapStatusFilter] = useState<string>("ALL");
+  const [mapSeverityFilter, setMapSeverityFilter] = useState<string>("ALL");
+  const [mapClusterMode, setMapClusterMode] = useState<"ALL" | "MULTI" | "SINGLE">("ALL");
 
   // Drawer collapsible sections
   const [drawerLocationOpen, setDrawerLocationOpen] = useState(true);
@@ -563,6 +574,27 @@ export default function AuthorityDashboardPage() {
 
   useEffect(() => {
     loadDashboardData();
+    const interval = setInterval(async () => {
+      try {
+        const [clustersRes, reportsRes] = await Promise.all([
+          fetch("/api/clusters", { cache: "no-store" }),
+          fetch("/api/report", { cache: "no-store" }),
+        ]);
+        const [clustersJson, reportsJson] = await Promise.all([
+          clustersRes.json().catch(() => ({ success: false, data: [] })),
+          reportsRes.json().catch(() => ({ success: false, data: [] })),
+        ]);
+        if (clustersRes.ok && clustersJson.success && Array.isArray(clustersJson.data)) {
+          setIncidents(clustersJson.data);
+        }
+        if (reportsRes.ok && reportsJson.success && Array.isArray(reportsJson.data)) {
+          setReports(reportsJson.data);
+        }
+      } catch {
+        // Silent background refresh
+      }
+    }, 30000);
+    return () => clearInterval(interval);
   }, [loadDashboardData]);
 
   // Open Incident Detail Drawer from an incident or a report row
@@ -1120,8 +1152,64 @@ export default function AuthorityDashboardPage() {
   const alertNotifications = useMemo(() => {
     return incidents
       .filter((i) => i.hasEscalation || i.maxSeverity >= 4)
-      .slice(0, 5);
+      .slice(0, 8);
   }, [incidents]);
+
+  const recentReportNotifications = useMemo(() => {
+    return [...reports]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 10);
+  }, [reports]);
+
+  const unreadNotifCount = useMemo(() => {
+    const newReports = recentReportNotifications.filter(
+      (r) => !readNotifIds[r.id] && r.status === "RECEIVED"
+    ).length;
+    const unreadAlerts = alertNotifications.filter((a) => !readNotifIds[a.id]).length;
+    return newReports + unreadAlerts;
+  }, [recentReportNotifications, alertNotifications, readNotifIds]);
+
+  const filteredMapIncidents = useMemo(() => {
+    const q = mapSearch.trim().toLowerCase();
+    return incidents.filter((inc) => {
+      if (mapCategoryFilter !== "ALL" && inc.category !== mapCategoryFilter) {
+        return false;
+      }
+      if (mapStatusFilter !== "ALL" && inc.status !== mapStatusFilter) {
+        return false;
+      }
+      if (mapSeverityFilter === "CRITICAL" && inc.maxSeverity < 5) return false;
+      if (mapSeverityFilter === "HIGH" && inc.maxSeverity < 4) return false;
+      if (mapSeverityFilter === "MEDIUM" && inc.maxSeverity !== 3) return false;
+      if (mapSeverityFilter === "LOW" && inc.maxSeverity > 2) return false;
+
+      if (mapClusterMode === "MULTI" && inc.reportCount <= 1) return false;
+      if (mapClusterMode === "SINGLE" && inc.reportCount > 1) return false;
+
+      if (q) {
+        const matchesSummary = (inc.aiSummary || "").toLowerCase().includes(q);
+        const matchesCategory = (categoryLabels[inc.category] || inc.category)
+          .toLowerCase()
+          .includes(q);
+        const matchesReport = inc.reports.some(
+          (r) =>
+            r.trackingRef.toLowerCase().includes(q) ||
+            (r.locationText || "").toLowerCase().includes(q) ||
+            r.structuredDescription.toLowerCase().includes(q)
+        );
+        if (!matchesSummary && !matchesCategory && !matchesReport) return false;
+      }
+
+      return true;
+    });
+  }, [
+    incidents,
+    mapSearch,
+    mapCategoryFilter,
+    mapStatusFilter,
+    mapSeverityFilter,
+    mapClusterMode,
+  ]);
 
   // All photos & timeline updates for the open Incident Detail Drawer
   const drawerPhotos = useMemo(() => {
@@ -1631,8 +1719,10 @@ export default function AuthorityDashboardPage() {
                     d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
                   />
                 </svg>
-                {alertNotifications.length > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-500 ring-2 ring-white" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
+                    {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+                  </span>
                 )}
               </button>
 
@@ -1643,54 +1733,161 @@ export default function AuthorityDashboardPage() {
                     onClick={() => setShowNotifications(false)}
                     aria-hidden="true"
                   />
-                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-drawer border border-gray-100 py-2 z-50">
-                  <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-gray-900">
-                      Priority Alerts
-                    </span>
-                    <span className="text-[11px] text-brand-500 font-medium">
-                      {alertNotifications.length} active
-                    </span>
-                  </div>
-                  {alertNotifications.length === 0 ? (
-                    <p className="px-4 py-4 text-xs text-gray-500 text-center">
-                      No urgent escalations right now.
-                    </p>
-                  ) : (
-                    <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
-                      {alertNotifications.map((inc) => (
-                        <button
-                          key={inc.id}
-                          type="button"
-                          onClick={() => {
-                            setShowNotifications(false);
-                            openIncidentDrawer({ incident: inc });
-                          }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-cream-100 transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-900">
-                              <CategoryIcon category={inc.category} className="w-3.5 h-3.5 text-brand-500" />
-                              <span>{categoryLabels[inc.category] || inc.category}</span>
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                getSeverityMeta(inc.maxSeverity).badgeClass
-                              }`}
-                            >
-                              {getSeverityMeta(inc.maxSeverity).label}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-gray-500 mt-1 line-clamp-2">
-                            {inc.aiSummary ||
-                              inc.reports[0]?.structuredDescription ||
-                              "Click to inspect cluster"}
-                          </p>
-                        </button>
-                      ))}
+                  <div className="absolute right-0 mt-2 w-88 sm:w-96 bg-white rounded-2xl shadow-drawer border border-gray-100 py-2 z-50">
+                    <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-gray-900">
+                          Notifications
+                        </span>
+                        {unreadNotifCount > 0 && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-brand-50 text-brand-600 font-semibold">
+                            {unreadNotifCount} new
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next: Record<string, boolean> = { ...readNotifIds };
+                          recentReportNotifications.forEach((r) => {
+                            next[r.id] = true;
+                          });
+                          alertNotifications.forEach((a) => {
+                            next[a.id] = true;
+                          });
+                          setReadNotifIds(next);
+                        }}
+                        className="text-[11px] text-brand-600 hover:text-brand-700 font-medium"
+                      >
+                        Mark all read
+                      </button>
                     </div>
-                  )}
-                </div>
+
+                    {/* Sub-tabs: New Reports vs Priority Alerts */}
+                    <div className="px-3 pt-2 pb-1 flex items-center gap-1.5 border-b border-gray-100">
+                      <button
+                        type="button"
+                        onClick={() => setNotifTab("reports")}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                          notifTab === "reports"
+                            ? "bg-brand-500 text-white"
+                            : "bg-cream-100 text-gray-600 hover:bg-cream-200"
+                        }`}
+                      >
+                        New Reports ({recentReportNotifications.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNotifTab("alerts")}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                          notifTab === "alerts"
+                            ? "bg-brand-500 text-white"
+                            : "bg-cream-100 text-gray-600 hover:bg-cream-200"
+                        }`}
+                      >
+                        Priority Alerts ({alertNotifications.length})
+                      </button>
+                    </div>
+
+                    {notifTab === "reports" ? (
+                      recentReportNotifications.length === 0 ? (
+                        <p className="px-4 py-6 text-xs text-gray-500 text-center">
+                          No reports submitted yet.
+                        </p>
+                      ) : (
+                        <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
+                          {recentReportNotifications.map((rep) => {
+                            const isUnread = !readNotifIds[rep.id] && rep.status === "RECEIVED";
+                            const statusMeta = STATUS_META[rep.status] || STATUS_META.RECEIVED;
+                            return (
+                              <button
+                                key={rep.id}
+                                type="button"
+                                onClick={() => {
+                                  setReadNotifIds((prev) => ({ ...prev, [rep.id]: true }));
+                                  setShowNotifications(false);
+                                  openIncidentDrawer({ report: rep });
+                                }}
+                                className={`w-full text-left px-4 py-2.5 hover:bg-cream-100 transition-colors ${
+                                  isUnread ? "bg-orange-50/40" : ""
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-900">
+                                    <CategoryIcon
+                                      category={rep.category}
+                                      className="w-3.5 h-3.5 text-brand-500"
+                                    />
+                                    <span>{categoryLabels[rep.category] || rep.category}</span>
+                                    {isUnread && (
+                                      <span className="px-1.5 py-0.5 rounded bg-brand-500 text-white text-[9px] font-bold uppercase">
+                                        New
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-gray-400">
+                                    {rep.trackingRef}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-600 mt-1 line-clamp-2">
+                                  {rep.structuredDescription}
+                                </p>
+                                <div className="flex items-center justify-between mt-1.5 text-[10px] text-gray-400">
+                                  <span className="truncate max-w-[170px]">
+                                    {rep.locationText || "Nagpur"}
+                                  </span>
+                                  <span className={`font-medium ${statusMeta.textClass}`}>
+                                    {statusMeta.label} • {formatDateTime(rep.createdAt)}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )
+                    ) : alertNotifications.length === 0 ? (
+                      <p className="px-4 py-6 text-xs text-gray-500 text-center">
+                        No urgent escalations right now.
+                      </p>
+                    ) : (
+                      <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
+                        {alertNotifications.map((inc) => (
+                          <button
+                            key={inc.id}
+                            type="button"
+                            onClick={() => {
+                              setReadNotifIds((prev) => ({ ...prev, [inc.id]: true }));
+                              setShowNotifications(false);
+                              openIncidentDrawer({ incident: inc });
+                            }}
+                            className="w-full text-left px-4 py-2.5 hover:bg-cream-100 transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-900">
+                                <CategoryIcon
+                                  category={inc.category}
+                                  className="w-3.5 h-3.5 text-brand-500"
+                                />
+                                <span>{categoryLabels[inc.category] || inc.category}</span>
+                              </span>
+                              <span
+                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                  getSeverityMeta(inc.maxSeverity).badgeClass
+                                }`}
+                              >
+                                {getSeverityMeta(inc.maxSeverity).label}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-gray-500 mt-1 line-clamp-2">
+                              {inc.aiSummary ||
+                                inc.reports[0]?.structuredDescription ||
+                                "Click to inspect cluster"}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -2500,12 +2697,12 @@ export default function AuthorityDashboardPage() {
                     City Incident Map
                   </h1>
                   <p className="text-sm text-gray-600 mt-1">
-                    Spatial clusters grouped within 150m radius. Click any marker to
-                    open the incident brief.
+                    Every report is plotted as a point. Multiple reports within 150m
+                    form a cluster ring with report counts.
                   </p>
                 </div>
 
-                {/* Severity Legend */}
+                {/* Severity & Marker Legend */}
                 <div className="flex flex-wrap items-center gap-3 bg-white px-4 py-2 rounded-xl border border-gray-100 shadow-card text-xs">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
@@ -2523,6 +2720,113 @@ export default function AuthorityDashboardPage() {
                     <span className="w-2.5 h-2.5 rounded-full bg-green-500" />
                     Low (1-2)
                   </span>
+                  <span className="flex items-center gap-1.5 pl-2 border-l border-gray-200 text-gray-600">
+                    <span className="w-4 h-4 rounded-full border-2 border-brand-500 bg-brand-500/20 inline-flex items-center justify-center text-[9px] font-bold text-brand-700">
+                      N
+                    </span>
+                    Cluster (2+)
+                  </span>
+                </div>
+              </div>
+
+              {/* Cluster Filter Bar */}
+              <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                  <div className="lg:col-span-2 relative">
+                    <input
+                      type="text"
+                      value={mapSearch}
+                      onChange={(e) => setMapSearch(e.target.value)}
+                      placeholder="Search clusters by area, tracking ref, or issue..."
+                      className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-xs text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                    />
+                  </div>
+
+                  <select
+                    value={mapCategoryFilter}
+                    onChange={(e) => setMapCategoryFilter(e.target.value)}
+                    aria-label="Filter clusters by category"
+                    className="px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                  >
+                    <option value="ALL">All Categories</option>
+                    {Object.entries(categoryLabels).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={mapStatusFilter}
+                    onChange={(e) => setMapStatusFilter(e.target.value)}
+                    aria-label="Filter clusters by status"
+                    className="px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="RECEIVED">Received</option>
+                    <option value="ACKNOWLEDGED">Acknowledged</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="RESOLVED">Resolved</option>
+                  </select>
+
+                  <select
+                    value={mapSeverityFilter}
+                    onChange={(e) => setMapSeverityFilter(e.target.value)}
+                    aria-label="Filter clusters by severity"
+                    className="px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                  >
+                    <option value="ALL">All Severities</option>
+                    <option value="CRITICAL">Critical (5)</option>
+                    <option value="HIGH">High (4+)</option>
+                    <option value="MEDIUM">Medium (3)</option>
+                    <option value="LOW">Low (1-2)</option>
+                  </select>
+
+                  <select
+                    value={mapClusterMode}
+                    onChange={(e) =>
+                      setMapClusterMode(e.target.value as "ALL" | "MULTI" | "SINGLE")
+                    }
+                    aria-label="Filter by cluster size"
+                    className="px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                  >
+                    <option value="ALL">All Clusters &amp; Points</option>
+                    <option value="MULTI">Multi-Report Clusters (2+)</option>
+                    <option value="SINGLE">Single-Report Points (1)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2.5 border-t border-gray-100 text-xs text-gray-500">
+                  <span>
+                    Showing{" "}
+                    <strong className="text-gray-900">
+                      {filteredMapIncidents.length}
+                    </strong>{" "}
+                    of {incidents.length} clusters •{" "}
+                    <strong className="text-gray-900">
+                      {filteredMapIncidents.reduce((s, i) => s + i.reportCount, 0)}
+                    </strong>{" "}
+                    report points
+                  </span>
+                  {(mapSearch ||
+                    mapCategoryFilter !== "ALL" ||
+                    mapStatusFilter !== "ALL" ||
+                    mapSeverityFilter !== "ALL" ||
+                    mapClusterMode !== "ALL") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMapSearch("");
+                        setMapCategoryFilter("ALL");
+                        setMapStatusFilter("ALL");
+                        setMapSeverityFilter("ALL");
+                        setMapClusterMode("ALL");
+                      }}
+                      className="text-brand-600 hover:text-brand-700 font-semibold"
+                    >
+                      Reset Map Filters
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2540,53 +2844,131 @@ export default function AuthorityDashboardPage() {
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                       />
-                      {incidents.map((inc) => {
+                      {filteredMapIncidents.map((inc) => {
                         const sev = getSeverityMeta(inc.maxSeverity);
-                        const radius = Math.min(24, 9 + inc.reportCount * 3);
+                        const isMultiCluster = inc.reportCount > 1;
+                        const clusterRadius = Math.min(30, 14 + inc.reportCount * 3);
+
                         return (
-                          <CircleMarker
-                            key={inc.id}
-                            center={[inc.centroidLat, inc.centroidLng]}
-                            radius={radius}
-                            pathOptions={{
-                              color: sev.hex,
-                              fillColor: sev.hex,
-                              fillOpacity: 0.45,
-                              weight: 2,
-                            }}
-                          >
-                            <Popup>
-                              <div className="min-w-[200px] font-body">
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                  <span className="inline-flex items-center gap-1 font-semibold text-gray-900 text-xs">
-                                    <CategoryIcon category={inc.category} className="w-3.5 h-3.5 text-brand-500" />
-                                    <span>{categoryLabels[inc.category] || inc.category}</span>
+                          <React.Fragment key={inc.id}>
+                            {/* Cluster Halo when multiple reports are at one place */}
+                            {isMultiCluster && (
+                              <CircleMarker
+                                center={[inc.centroidLat, inc.centroidLng]}
+                                radius={clusterRadius}
+                                pathOptions={{
+                                  color: sev.hex,
+                                  fillColor: sev.hex,
+                                  fillOpacity: 0.25,
+                                  weight: 2.5,
+                                }}
+                              >
+                                <MapTooltip permanent direction="center" opacity={0.95}>
+                                  <span className="font-bold text-[11px] text-gray-900">
+                                    {inc.reportCount}
                                   </span>
-                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">
-                                    {sev.label}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-gray-600 line-clamp-3 mb-2">
-                                  {inc.aiSummary ||
-                                    inc.reports[0]?.structuredDescription ||
-                                    "Clustered civic incident"}
-                                </p>
-                                <div className="flex items-center justify-between text-[11px] text-gray-500 mb-2">
-                                  <span>{inc.reportCount} reports</span>
-                                  <span>
-                                    {STATUS_META[inc.status]?.label || inc.status}
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => openIncidentDrawer({ incident: inc })}
-                                  className="w-full py-1.5 px-3 bg-brand-500 text-white rounded-lg text-xs font-semibold hover:bg-brand-600 transition-colors"
+                                </MapTooltip>
+                                <Popup>
+                                  <div className="min-w-[210px] font-body">
+                                    <div className="flex items-center justify-between gap-2 mb-1">
+                                      <span className="inline-flex items-center gap-1 font-semibold text-gray-900 text-xs">
+                                        <CategoryIcon
+                                          category={inc.category}
+                                          className="w-3.5 h-3.5 text-brand-500"
+                                        />
+                                        <span>
+                                          {categoryLabels[inc.category] || inc.category}
+                                        </span>
+                                      </span>
+                                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">
+                                        Cluster ({inc.reportCount})
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-gray-600 line-clamp-3 mb-2">
+                                      {inc.aiSummary ||
+                                        inc.reports[0]?.structuredDescription ||
+                                        "Clustered civic incident"}
+                                    </p>
+                                    <div className="flex items-center justify-between text-[11px] text-gray-500 mb-2">
+                                      <span>{sev.label}</span>
+                                      <span>
+                                        {STATUS_META[inc.status]?.label || inc.status}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => openIncidentDrawer({ incident: inc })}
+                                      className="w-full py-1.5 px-3 bg-brand-500 text-white rounded-lg text-xs font-semibold hover:bg-brand-600 transition-colors"
+                                    >
+                                      Inspect Cluster →
+                                    </button>
+                                  </div>
+                                </Popup>
+                              </CircleMarker>
+                            )}
+
+                            {/* Individual Report Points */}
+                            {inc.reports.map((rep, idx) => {
+                              const baseLat = rep.lat ?? inc.centroidLat;
+                              const baseLng = rep.lng ?? inc.centroidLng;
+                              // Slight radial offset when multiple reports share exact coords so every point is visible
+                              const angle = (idx / Math.max(1, inc.reports.length)) * Math.PI * 2;
+                              const offset =
+                                isMultiCluster && inc.reports.length > 1 ? 0.00018 : 0;
+                              const ptLat = baseLat + Math.sin(angle) * offset;
+                              const ptLng = baseLng + Math.cos(angle) * offset;
+                              const repSev = getSeverityMeta(rep.severity);
+
+                              return (
+                                <CircleMarker
+                                  key={rep.id}
+                                  center={[ptLat, ptLng]}
+                                  radius={isMultiCluster ? 5.5 : 7.5}
+                                  pathOptions={{
+                                    color: "#ffffff",
+                                    fillColor: repSev.hex,
+                                    fillOpacity: 0.92,
+                                    weight: 2,
+                                  }}
                                 >
-                                  View Details →
-                                </button>
-                              </div>
-                            </Popup>
-                          </CircleMarker>
+                                  <Popup>
+                                    <div className="min-w-[200px] font-body">
+                                      <div className="flex items-center justify-between gap-2 mb-1">
+                                        <span className="inline-flex items-center gap-1 font-semibold text-gray-900 text-xs">
+                                          <CategoryIcon
+                                            category={rep.category}
+                                            className="w-3.5 h-3.5 text-brand-500"
+                                          />
+                                          <span>
+                                            {categoryLabels[rep.category] || rep.category}
+                                          </span>
+                                        </span>
+                                        <span className="text-[10px] font-mono text-gray-500">
+                                          {rep.trackingRef}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-gray-600 line-clamp-3 mb-1.5">
+                                        {rep.structuredDescription}
+                                      </p>
+                                      <div className="flex items-center justify-between text-[11px] text-gray-500 mb-2">
+                                        <span>{rep.locationText || "Pinned location"}</span>
+                                        <span>
+                                          {STATUS_META[rep.status]?.label || rep.status}
+                                        </span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => openIncidentDrawer({ report: rep })}
+                                        className="w-full py-1.5 px-3 bg-brand-500 text-white rounded-lg text-xs font-semibold hover:bg-brand-600 transition-colors"
+                                      >
+                                        View Report →
+                                      </button>
+                                    </div>
+                                  </Popup>
+                                </CircleMarker>
+                              );
+                            })}
+                          </React.Fragment>
                         );
                       })}
                     </MapContainer>
@@ -2596,7 +2978,7 @@ export default function AuthorityDashboardPage() {
                 {/* Active Clusters List */}
                 <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 flex flex-col h-[540px]">
                   <h2 className="font-heading text-lg font-bold text-gray-900 mb-1">
-                    Active Clusters ({incidents.length})
+                    Active Clusters ({filteredMapIncidents.length})
                   </h2>
                   <p className="text-xs text-gray-500 mb-4">
                     Select a cluster to review citizen voices &amp; update status
@@ -2612,12 +2994,12 @@ export default function AuthorityDashboardPage() {
                           />
                         ))}
                       </div>
-                    ) : incidents.length === 0 ? (
+                    ) : filteredMapIncidents.length === 0 ? (
                       <div className="text-center py-12 text-xs text-gray-500">
-                        No geolocated incident clusters yet.
+                        No clusters match your current map filters.
                       </div>
                     ) : (
-                      incidents.map((inc) => {
+                      filteredMapIncidents.map((inc) => {
                         const sev = getSeverityMeta(inc.maxSeverity);
                         const statusMeta =
                           STATUS_META[inc.status] || STATUS_META.RECEIVED;
@@ -2630,7 +3012,10 @@ export default function AuthorityDashboardPage() {
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-                                <CategoryIcon category={inc.category} className="w-4 h-4 text-brand-500" />
+                                <CategoryIcon
+                                  category={inc.category}
+                                  className="w-4 h-4 text-brand-500"
+                                />
                                 <span>{categoryLabels[inc.category] || inc.category}</span>
                               </span>
                               <span
@@ -2645,9 +3030,23 @@ export default function AuthorityDashboardPage() {
                                 "Clustered incident"}
                             </p>
                             <div className="flex items-center justify-between mt-2.5 text-[11px] text-gray-500">
-                              <span>
-                                {inc.reportCount} report
-                                {inc.reportCount === 1 ? "" : "s"}
+                              <span className="inline-flex items-center gap-1.5">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    inc.reportCount > 1
+                                      ? "bg-orange-100 text-orange-700"
+                                      : "bg-gray-100 text-gray-600"
+                                  }`}
+                                >
+                                  {inc.reportCount > 1
+                                    ? `Cluster (${inc.reportCount})`
+                                    : "1 Report"}
+                                </span>
+                                {inc.reports[0]?.locationText && (
+                                  <span className="truncate max-w-[110px]">
+                                    • {inc.reports[0].locationText}
+                                  </span>
+                                )}
                               </span>
                               <span
                                 className={`inline-flex items-center gap-1 font-medium ${statusMeta.textClass}`}

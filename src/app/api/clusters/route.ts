@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
+import { clusterUnassignedReports } from "@/lib/geo/cluster";
 
 export async function GET() {
   try {
+    // Ensure every report is assigned to a cluster
+    const unassignedCount = await prisma.report.count({
+      where: { clusterId: null },
+    });
+    if (unassignedCount > 0) {
+      await clusterUnassignedReports();
+    }
+
     const incidents = await prisma.incident.findMany({
       orderBy: { lastReportedAt: "desc" },
       include: {
@@ -22,6 +31,8 @@ export async function GET() {
             escalationFlag: true,
             toneRewriteNote: true,
             locationText: true,
+            lat: true,
+            lng: true,
             status: true,
             photoUrls: true,
             createdAt: true,

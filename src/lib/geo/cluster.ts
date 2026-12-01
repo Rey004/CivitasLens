@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { haversineDistance } from "./distance";
 import { generateClusterSummary } from "@/lib/ai/cluster-summary";
+import { forwardGeocode } from "./geocode";
 
 // Configurable constants
 const CLUSTER_RADIUS_METERS = 150;
@@ -33,9 +34,20 @@ const compatibleCategories: Record<string, string[]> = {
   other: ["other"],
 };
 
-export async function clusterReport(report: ReportForClustering): Promise<string | null> {
-  if (report.lat == null || report.lng == null) {
-    return null; // Can't cluster without coordinates
+export async function clusterReport(report: ReportForClustering): Promise<string> {
+  let lat = report.lat;
+  let lng = report.lng;
+
+  // Always resolve coordinates so every report is assigned to a cluster
+  if (lat == null || lng == null) {
+    const resolved = await forwardGeocode(report.locationText);
+    lat = resolved.lat;
+    lng = resolved.lng;
+
+    await prisma.report.update({
+      where: { id: report.id },
+      data: { lat, lng },
+    });
   }
 
   const compatible = compatibleCategories[report.category] || [report.category];
@@ -66,8 +78,8 @@ export async function clusterReport(report: ReportForClustering): Promise<string
   // Check distance for each incident
   for (const incident of incidents) {
     const distance = haversineDistance(
-      report.lat,
-      report.lng,
+      lat,
+      lng,
       incident.centroidLat,
       incident.centroidLng
     );
@@ -80,9 +92,9 @@ export async function clusterReport(report: ReportForClustering): Promise<string
 
       // Update centroid (weighted average)
       const newCentroidLat =
-        (incident.centroidLat * incident.reportCount + report.lat) / newReportCount;
+        (incident.centroidLat * incident.reportCount + lat) / newReportCount;
       const newCentroidLng =
-        (incident.centroidLng * incident.reportCount + report.lng) / newReportCount;
+        (incident.centroidLng * incident.reportCount + lng) / newReportCount;
 
       // Generate updated AI summary
       let aiSummary = incident.aiSummary;
@@ -154,8 +166,8 @@ export async function clusterReport(report: ReportForClustering): Promise<string
   const incident = await prisma.incident.create({
     data: {
       category: report.category,
-      centroidLat: report.lat,
-      centroidLng: report.lng,
+      centroidLat: lat,
+      centroidLng: lng,
       reportCount: 1,
       maxSeverity: report.severity,
       hasEscalation: report.escalationFlag,
@@ -171,4 +183,41 @@ export async function clusterReport(report: ReportForClustering): Promise<string
   });
 
   return incident.id;
+}
+
+/**
+ * Ensures any reports with clusterId === null are assigned to a cluster.
+ */
+export async function clusterUnassignedReports(): Promise<number> {
+  const unassigned = await prisma.report.findMany({
+    where: { clusterId: null },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      category: true,
+      lat: true,
+      lng: true,
+      severity: true,
+      escalationFlag: true,
+      structuredDescription: true,
+      citizenVoiceSummary: true,
+      safetyRisk: true,
+      locationText: true,
+      durationText: true,
+      createdAt: true,
+    },
+  });
+
+  for (const rep of unassigned) {
+    try {
+      await clusterReport({
+        ...rep,
+        citizenVoiceSummary: rep.citizenVoiceSummary || "",
+      });
+    } catch (e) {
+      console.warn(`[Cluster] Failed to backfill report ${rep.id}:`, e);
+    }
+  }
+
+  return unassigned.length;
 }
