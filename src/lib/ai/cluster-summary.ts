@@ -11,7 +11,35 @@ Given a list of citizen reports about the same area and issue type, produce a si
 5. Mentions if accident risk has been reported
 6. Is written in professional English suitable for authorities
 
-Example: "7 reports of a large pothole near Sitabuldi Square over 3 weeks; 3 mention accident risk. Multiple citizens report the pothole is growing larger and no previous action has been taken."`;
+You MUST return valid JSON matching this exact shape:
+{ "aiSummary": "<single-paragraph summary string>" }
+
+Example:
+{ "aiSummary": "7 reports of a large pothole near Sitabuldi Square over 3 weeks; 3 mention accident risk. Multiple citizens report the pothole is growing larger and no previous action has been taken." }`;
+
+export function buildFallbackClusterSummary(
+  reports: Array<{
+    structuredDescription: string;
+    severity: number;
+    safetyRisk: boolean;
+    locationText: string | null;
+  }>
+): ClusterSummaryResult {
+  if (reports.length === 1) {
+    return { aiSummary: reports[0].structuredDescription };
+  }
+  const locations = Array.from(
+    new Set(reports.map((r) => r.locationText).filter(Boolean))
+  ).slice(0, 2);
+  const locText = locations.length > 0 ? ` near ${locations.join(", ")}` : "";
+  const safetyCount = reports.filter((r) => r.safetyRisk).length;
+  const maxSev = Math.max(...reports.map((r) => r.severity));
+  const safetyNote =
+    safetyCount > 0 ? `; ${safetyCount} report(s) flag safety risk` : "";
+  return {
+    aiSummary: `${reports.length} citizen reports${locText} (max severity ${maxSev}/5${safetyNote}). Latest: ${reports[0].structuredDescription}`,
+  };
+}
 
 export async function generateClusterSummary(
   reports: Array<{
@@ -24,6 +52,11 @@ export async function generateClusterSummary(
     createdAt: string;
   }>
 ): Promise<ClusterSummaryResult> {
+  // Single-report clusters already have a structured description; skip LLM call to save quota
+  if (reports.length <= 1) {
+    return buildFallbackClusterSummary(reports);
+  }
+
   const userPrompt = `Reports in this cluster (${reports.length} total):
 
 ${reports
@@ -38,9 +71,13 @@ ${reports
   )
   .join("\n\n")}
 
-Generate a concise cluster summary.`;
+Return JSON with key "aiSummary".`;
 
-  return generateJson(CLUSTER_SUMMARY_PROMPT, userPrompt, ClusterSummarySchema, {
-    temperature: 0.3,
-  });
+  try {
+    return await generateJson(CLUSTER_SUMMARY_PROMPT, userPrompt, ClusterSummarySchema, {
+      temperature: 0.3,
+    });
+  } catch {
+    return buildFallbackClusterSummary(reports);
+  }
 }

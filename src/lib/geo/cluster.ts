@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db/prisma";
 import { haversineDistance } from "./distance";
-import { generateClusterSummary } from "@/lib/ai/cluster-summary";
+import {
+  generateClusterSummary,
+  buildFallbackClusterSummary,
+} from "@/lib/ai/cluster-summary";
 import { forwardGeocode } from "./geocode";
 
 // Configurable constants
@@ -34,7 +37,10 @@ const compatibleCategories: Record<string, string[]> = {
   other: ["other"],
 };
 
-export async function clusterReport(report: ReportForClustering): Promise<string> {
+export async function clusterReport(
+  report: ReportForClustering,
+  options?: { skipAiSummary?: boolean }
+): Promise<string> {
   let lat = report.lat;
   let lng = report.lng;
 
@@ -115,7 +121,9 @@ export async function clusterReport(report: ReportForClustering): Promise<string
             createdAt: report.createdAt.toISOString(),
           },
         ];
-        const summary = await generateClusterSummary(allReports);
+        const summary = options?.skipAiSummary
+          ? buildFallbackClusterSummary(allReports)
+          : await generateClusterSummary(allReports);
         aiSummary = summary.aiSummary;
       } catch (e) {
         console.warn("[Cluster] Failed to generate AI summary:", e);
@@ -147,7 +155,7 @@ export async function clusterReport(report: ReportForClustering): Promise<string
   // No match — create a new Incident
   let aiSummary: string | null = null;
   try {
-    const summary = await generateClusterSummary([
+    const single = [
       {
         structuredDescription: report.structuredDescription,
         citizenVoiceSummary: report.citizenVoiceSummary || "",
@@ -157,7 +165,10 @@ export async function clusterReport(report: ReportForClustering): Promise<string
         durationText: report.durationText,
         createdAt: report.createdAt.toISOString(),
       },
-    ]);
+    ];
+    const summary = options?.skipAiSummary
+      ? buildFallbackClusterSummary(single)
+      : await generateClusterSummary(single);
     aiSummary = summary.aiSummary;
   } catch (e) {
     console.warn("[Cluster] Failed to generate initial AI summary:", e);
@@ -210,10 +221,13 @@ export async function clusterUnassignedReports(): Promise<number> {
 
   for (const rep of unassigned) {
     try {
-      await clusterReport({
-        ...rep,
-        citizenVoiceSummary: rep.citizenVoiceSummary || "",
-      });
+      await clusterReport(
+        {
+          ...rep,
+          citizenVoiceSummary: rep.citizenVoiceSummary || "",
+        },
+        { skipAiSummary: true }
+      );
     } catch (e) {
       console.warn(`[Cluster] Failed to backfill report ${rep.id}:`, e);
     }
